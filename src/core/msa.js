@@ -120,9 +120,19 @@ async function ensureFresh(clientId, account, secrets, opts = {}) {
   return { ...next, refreshed: true };
 }
 
+/**
+ * Tell Mojang we're joining a server with this id (same as a Minecraft server login),
+ * so that server can verify us with hasJoined.
+ */
+async function joinServer(mcToken, uuid, serverId, { fetch: f = fetch } = {}) {
+  const r = await postJson(f, 'https://sessionserver.mojang.com/session/minecraft/join',
+    { accessToken: mcToken, selectedProfile: uuid.replace(/-/g, ''), serverId });
+  if (!r.ok) throw new Error(`Mojang session check failed (HTTP ${r.status}).`);
+}
+
 /** Shape launch.js expects. */
 function launchAccount(account, secrets) {
   return { type: 'msa', name: account.name, uuid: account.uuid, accessToken: secrets.mcToken, userType: 'msa', xuid: secrets.xuid || '0' };
 }
 
-module.exports = { startDeviceCode, pollDeviceCode, refreshMicrosoft, minecraftToken, minecraftProfile, completeLogin, ensureFresh, launchAccount, dashUuid, XERR };
+module.exports = { joinServer, startDeviceCode, pollDeviceCode, refreshMicrosoft, minecraftToken, minecraftProfile, completeLogin, ensureFresh, launchAccount, dashUuid, XERR };

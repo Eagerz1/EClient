@@ -23,6 +23,7 @@ A minimal Minecraft: Java Edition launcher built with Electron.
 - Microsoft accounts (device-code sign-in, tokens encrypted with the OS keychain) and offline accounts
 - Settings: accounts, Java path, window size, hide-while-playing
 - Appearance: top bar or sidebar navigation, regular or pixel font, accent colour
+- Friends panel: add friends by Minecraft username, direct messages and group chats, online/playing status
 
 ## Run
 ```bash
@@ -31,6 +32,20 @@ npm start        # launch the app
 npm test         # core tests (no network needed)
 ```
 Data lives in your OS app-data folder under `EClient/` (override with `ECLIENT_HOME`).
+
+## Friends server
+Friends and chat go through a small server in `server/`. Run your own:
+```bash
+npm run server                 # Microsoft accounts only, port 8787, data in ./social-data.json
+npm run server:dev             # also accepts offline accounts (LAN/testing only)
+node server/index.js --port 9000 --data /var/lib/eclient/social.json
+```
+Point the launcher at it in Settings → Accounts → Advanced → Friends server (default `ws://localhost:8787`,
+or set `ECLIENT_SOCIAL_SERVER`). Put it behind TLS (`wss://`) when it's on the internet.
+
+Identity: Microsoft accounts are verified with Mojang's session server, the same join/hasJoined check
+Minecraft servers use, so nobody can sign in as someone else. Offline accounts can't be verified,
+so the server rejects them unless started with `--allow-offline`.
 
 ## Screens and images
 The top bar has **Home**, **Modpacks**, **Affiliates** and **Store**.

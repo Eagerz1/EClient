@@ -14,6 +14,9 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
   - `auth.js`: offline account helpers.
   - `msa.js`: Microsoft sign-in (device code → Xbox Live → XSTS → Minecraft token, refresh). Launch accounts share the shape `{ name, uuid, accessToken, userType, xuid }`.
   - `accounts.js`: account list; tokens are encrypted with the cipher passed in (Electron `safeStorage`), or kept in memory only. Never write tokens in plain text.
+  - `social.js`: client for the friends/chat server (challenge → Mojang join → auth, reconnect, request/reply).
+- `server/`: friends & chat server (`social-server.js`, run with `npm run server`). Verifies Microsoft accounts via Mojang
+  hasJoined; offline accounts only with `--allow-offline`. Friends-only DMs/groups, size and rate limits. Tests in `test/social.test.js`.
 - `src/main/`: Electron main process and IPC (`preload.js` is the only bridge to the renderer)
 - `src/renderer/`: UI. `content.js` holds the Modpacks/Affiliates/Store cards, `images/screens/` holds the screen backgrounds. Open `index.html` in a browser to preview the UI with mock data.
 - Design direction: flat and utilitarian. Solid surfaces, 1px borders, 4–6px radii, one flat accent colour per version family (`--accent`).
@@ -28,6 +31,7 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
 - Add a fixture-based test to `test/` for any launch or install change.
 
 ## Open tasks
+- **Codex:** research brief `docs/research/client-layouts-brief.md` (client layout options; research only, no app code changes)
 - Microsoft sign-in needs an Azure client ID approved by Mojang (set in Settings → Accounts → Advanced or `ECLIENT_MSA_CLIENT_ID`)
 - Forge/NeoForge install is implemented but only fixture-tested; verify against real installers (1.12.2, 1.16.5, 1.20.1, 1.21.x NeoForge)
 - Packaging (electron-builder)

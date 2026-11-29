@@ -508,6 +508,228 @@
   sw.appendChild(customLabel);
   applyAppearance();
 
+  // ---- friends & chat panel ----
+  const soc = api.social;
+  let sState = null;
+  let sStatus = { status: 'idle', error: null };
+  let fpTab = 'friends';
+  let openChat = null;
+  const unread = {};
+  const messages = {}; // chatId -> loaded messages
+  const fmtTime = (t) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const chatTitle = (c) => c.name || (c.members.find((m) => sState && m.uuid !== sState.me.uuid) || {}).name || 'Chat';
+
+  function setPanel(open) {
+    $('friends-panel').hidden = !open;
+    $('friends-btn').setAttribute('aria-expanded', String(open));
+    document.body.classList.toggle('panel-open', open);
+    if (open && openChat) { unread[openChat] = 0; renderCounts(); }
+  }
+  $('friends-btn').onclick = () => setPanel($('friends-panel').hidden);
+  $('fp-close').onclick = () => setPanel(false);
+  document.querySelectorAll('[data-fp]').forEach((b) => { b.onclick = () => { fpTab = b.dataset.fp; renderPanel(); }; });
+
+  async function sreq(t, data) {
+    try { return await soc.request(t, data); } catch (e) { toast(cleanErr(e)); throw e; }
+  }
+
+  function renderCounts() {
+    const incoming = sState ? sState.incoming.length : 0;
+    const chatUnread = Object.values(unread).reduce((a, b) => a + b, 0);
+    const total = incoming + chatUnread;
+    $('friends-count').hidden = !total; $('friends-count').textContent = total;
+    $('chats-count').hidden = !chatUnread; $('chats-count').textContent = chatUnread;
+  }
+
+  function renderStatus() {
+    const el = $('fp-status');
+    const map = { online: '', connecting: 'Connecting to the friends server…', offline: sStatus.error || 'Offline. Retrying…', error: sStatus.error || 'Friends unavailable.', idle: 'Not connected.' };
+    el.textContent = map[sStatus.status] || '';
+    el.hidden = !el.textContent;
+    el.classList.toggle('bad', sStatus.status === 'error');
+    if (sStatus.status === 'error' || sStatus.status === 'offline') {
+      const retry = document.createElement('button');
+      retry.className = 'link'; retry.textContent = 'Retry';
+      retry.onclick = () => soc.reconnect();
+      el.append(' ', retry);
+    }
+  }
+
+  function personRow(p, actions) {
+    const row = document.createElement('div');
+    row.className = 'fp-row';
+    const sub = p.online === undefined ? '' : (p.online ? esc(p.status || 'Online') : 'Offline');
+    row.innerHTML = `<div class="avatar small${p.online === false ? ' dim' : ''}">${esc(initials(p.name))}</div>
+      <div class="fp-who"><b>${esc(p.name)}</b>${sub ? `<small class="${p.online ? 'on' : ''}">${sub}</small>` : ''}</div>
+      <div class="fp-acts"></div>`;
+    const acts = row.querySelector('.fp-acts');
+    for (const [label, fn, cls] of actions) {
+      const b = document.createElement('button');
+      b.className = `btn-ghost small ${cls || ''}`; b.textContent = label; b.onclick = fn;
+      acts.appendChild(b);
+    }
+    return row;
+  }
+
+  function renderFriends() {
+    const req = $('fp-requests'); req.innerHTML = '';
+    const list = $('fp-friend-list'); list.innerHTML = '';
+    if (!sState) { list.innerHTML = '<p class="fp-empty">Connect to see your friends.</p>'; return; }
+    if (sState.incoming.length) {
+      req.insertAdjacentHTML('beforeend', '<h4 class="fp-label">Requests</h4>');
+      for (const p of sState.incoming) req.appendChild(personRow(p, [['Accept', () => sreq('friend.accept', { uuid: p.uuid })], ['Decline', () => sreq('friend.decline', { uuid: p.uuid })]]));
+    }
+    if (sState.outgoing.length) {
+      req.insertAdjacentHTML('beforeend', '<h4 class="fp-label">Sent</h4>');
+      for (const p of sState.outgoing) req.appendChild(personRow({ ...p }, [['Cancel', () => sreq('friend.cancel', { uuid: p.uuid })]]));
+    }
+    if (!sState.friends.length) list.innerHTML = '<p class="fp-empty">No friends yet. Add someone by their Minecraft username.</p>';
+    for (const f of sState.friends) {
+      list.appendChild(personRow(f, [
+        ['Message', async () => { const r = await sreq('chat.dm', { uuid: f.uuid }); fpTab = 'chats'; showChat(r.chatId); }],
+        ['Remove', () => { if (confirm(`Remove ${f.name} from your friends?`)) sreq('friend.remove', { uuid: f.uuid }); }, 'danger'],
+      ]));
+    }
+  }
+
+  function friendPicker(box, exclude = []) {
+    box.innerHTML = '';
+    const friends = (sState ? sState.friends : []).filter((f) => !exclude.includes(f.uuid));
+    if (!friends.length) { box.innerHTML = '<p class="fp-empty">No friends to add.</p>'; return; }
+    for (const f of friends) {
+      const l = document.createElement('label');
+      l.className = 'fp-check';
+      l.innerHTML = `<input type="checkbox" class="check" value="${esc(f.uuid)}"><span>${esc(f.name)}</span>`;
+      box.appendChild(l);
+    }
+  }
+  const picked = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value);
+
+  function renderChatList() {
+    const list = $('fp-chat-list'); list.innerHTML = '';
+    if (!sState || !sState.chats.length) { list.innerHTML = '<p class="fp-empty">No chats yet. Message a friend or start a group.</p>'; return; }
+    for (const c of sState.chats) {
+      const b = document.createElement('button');
+      b.className = 'fp-chat-item';
+      const n = unread[c.id] || 0;
+      b.innerHTML = `<div class="avatar small">${c.direct ? esc(initials(chatTitle(c))) : `${c.members.length}`}</div>
+        <div class="fp-who"><b>${esc(chatTitle(c))}</b><small>${c.last ? `${esc(c.last.name)}: ${esc(c.last.text)}` : (c.direct ? 'Direct message' : `${c.members.length} people`)}</small></div>
+        ${n ? `<b class="count">${n}</b>` : ''}`;
+      b.onclick = () => showChat(c.id);
+      list.appendChild(b);
+    }
+  }
+
+  function renderMessages() {
+    const box = $('fp-messages');
+    const list = messages[openChat] || [];
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.innerHTML = '';
+    if (!list.length) box.innerHTML = '<p class="fp-empty">No messages yet.</p>';
+    let prev = null;
+    for (const m of list) {
+      const mine = sState && m.from === sState.me.uuid;
+      const el = document.createElement('div');
+      el.className = 'fp-msg' + (mine ? ' mine' : '');
+      const showName = !prev || prev.from !== m.from || m.at - prev.at > 5 * 60e3;
+      el.innerHTML = `${showName ? `<div class="fp-msg-meta"><b>${esc(mine ? 'You' : m.name)}</b><span>${fmtTime(m.at)}</span></div>` : ''}<div class="fp-msg-text">${esc(m.text)}</div>`;
+      box.appendChild(el);
+      prev = m;
+    }
+    if (atBottom || !box.dataset.loaded) box.scrollTop = box.scrollHeight;
+    box.dataset.loaded = '1';
+  }
+
+  async function showChat(id) {
+    openChat = id; unread[id] = 0;
+    $('fp-messages').dataset.loaded = '';
+    renderPanel();
+    if (!messages[id]) {
+      try { messages[id] = (await soc.request('chat.history', { chatId: id })).messages; } catch { messages[id] = []; }
+    }
+    if (openChat === id) renderMessages();
+    $('fp-text').focus();
+  }
+
+  function renderChat() {
+    const c = sState && sState.chats.find((x) => x.id === openChat);
+    if (!c) { openChat = null; return; }
+    $('fp-chat-name').textContent = chatTitle(c);
+    $('fp-chat-members').textContent = c.direct ? 'Direct message' : c.members.map((m) => m.name).join(', ');
+    $('fp-chat-add').hidden = c.direct;
+    renderMessages();
+  }
+
+  function renderPanel() {
+    document.querySelectorAll('[data-fp]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.fp === fpTab)));
+    $('fp-friends').hidden = fpTab !== 'friends';
+    $('fp-chats').hidden = fpTab !== 'chats';
+    $('fp-chat').hidden = !openChat;
+    $('fp-chat-index').hidden = Boolean(openChat);
+    renderStatus(); renderFriends(); renderChatList();
+    if (openChat) renderChat();
+    renderCounts();
+  }
+
+  $('fp-add').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('fp-add-name').value.trim();
+    if (!name) return;
+    try { await sreq('friend.add', { name }); $('fp-add-name').value = ''; toast(`Friend request sent to ${name}.`, 'ok'); } catch { /* toasted */ }
+  };
+  $('fp-new-group').onclick = () => { $('fp-group-form').hidden = false; friendPicker($('fp-group-pick')); $('fp-group-name').focus(); };
+  $('fp-group-cancel').onclick = () => { $('fp-group-form').hidden = true; };
+  $('fp-group-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await sreq('chat.create', { name: $('fp-group-name').value, members: picked($('fp-group-pick')) });
+      $('fp-group-form').hidden = true; $('fp-group-name').value = '';
+      showChat(r.chatId);
+    } catch { /* toasted */ }
+  };
+  $('fp-chat-back').onclick = () => { openChat = null; $('fp-chat-add-pick').hidden = true; renderPanel(); };
+  $('fp-chat-leave').onclick = async () => {
+    const c = sState.chats.find((x) => x.id === openChat);
+    if (!c || !confirm(`Leave ${chatTitle(c)}?`)) return;
+    await sreq('chat.leave', { chatId: c.id });
+    openChat = null; renderPanel();
+  };
+  $('fp-chat-add').onclick = () => {
+    const box = $('fp-chat-add-pick');
+    if (!box.hidden) {
+      const ids = picked(box);
+      box.hidden = true; $('fp-chat-add').textContent = 'Add';
+      ids.reduce((p, uuid) => p.then(() => sreq('chat.add', { chatId: openChat, uuid })), Promise.resolve()).catch(() => {});
+      return;
+    }
+    const c = sState.chats.find((x) => x.id === openChat);
+    friendPicker(box, c.members.map((m) => m.uuid));
+    box.hidden = false; $('fp-chat-add').textContent = 'Done';
+  };
+  $('fp-compose').onsubmit = async (e) => {
+    e.preventDefault();
+    const text = $('fp-text').value.trim();
+    if (!text || !openChat) return;
+    $('fp-text').value = '';
+    try { await sreq('chat.send', { chatId: openChat, text }); } catch { $('fp-text').value = text; }
+  };
+
+  soc.onStatus((st) => { sStatus = st; renderPanel(); });
+  soc.onState((st) => { sState = st; renderPanel(); });
+  soc.onMessage(({ chatId, msg }) => {
+    if (messages[chatId]) messages[chatId].push(msg);
+    const viewing = chatId === openChat && !$('friends-panel').hidden && fpTab === 'chats';
+    if (!viewing && sState && msg.from !== sState.me.uuid) unread[chatId] = (unread[chatId] || 0) + 1;
+    if (sState) { const c = sState.chats.find((x) => x.id === chatId); if (c) c.last = msg; }
+    renderPanel();
+  });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('friends-panel').hidden && $('msa-modal').hidden) setPanel(false); });
+  { const g = await soc.get(); sStatus = { status: g.status, error: g.error }; sState = g.state; renderPanel(); }
+
+  const socialInput = $('social-server');
+  socialInput.value = settings.socialServer || '';
+  socialInput.addEventListener('change', () => api.setSettings({ socialServer: socialInput.value.trim() }));
+
   showScreen('home');
 
   // ---- misc ----
@@ -521,6 +743,35 @@
     const t = $('toast'); t.textContent = msg; t.hidden = false;
     t.classList.toggle('ok', kind === 'ok');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
+  }
+
+  function previewSocial() {
+    // Preview-only sample data; the real app talks to the friends server.
+    const me = { uuid: 'me', name: 'Steve_Builds', offline: true };
+    const f = (uuid, name, online, status) => ({ uuid, name, online, status: online ? status : null });
+    const state = {
+      me,
+      friends: [f('a', 'Preview_Alex', true, 'Playing 1.21.4'), f('b', 'Preview_Sam', true, 'Online'), f('c', 'Preview_Kai', false)],
+      incoming: [{ uuid: 'd', name: 'Preview_Jo' }], outgoing: [],
+      chats: [
+        { id: 'g1', name: 'Build team', direct: false, members: [me, { uuid: 'a', name: 'Preview_Alex' }, { uuid: 'b', name: 'Preview_Sam' }],
+          last: { from: 'a', name: 'Preview_Alex', text: 'Server is back up', at: Date.now() - 6e4 } },
+        { id: 'd1', name: null, direct: true, members: [me, { uuid: 'b', name: 'Preview_Sam' }], last: null },
+      ],
+    };
+    const hist = { g1: [
+      { id: 1, from: 'b', name: 'Preview_Sam', text: 'Anyone on tonight?', at: Date.now() - 36e5 },
+      { id: 2, from: 'me', name: 'Steve_Builds', text: 'Yes, after 8', at: Date.now() - 35e5 },
+      { id: 3, from: 'a', name: 'Preview_Alex', text: 'Server is back up', at: Date.now() - 6e4 }] };
+    return {
+      get: async () => ({ status: 'online', error: null, state }),
+      request: async (t, d) => {
+        if (t === 'chat.history') return { messages: hist[d.chatId] || [] };
+        if (t === 'chat.dm') return { chatId: 'd1' };
+        throw new Error('Preview mode: start the app with "npm start" and a friends server to use this.');
+      },
+      reconnect: async () => {}, onStatus: () => () => {}, onState: () => () => {}, onMessage: () => () => {},
+    };
   }
 
   function mockApi() {
@@ -555,6 +806,7 @@
         ];
       },
       accounts,
+      social: previewSocial(),
       getSettings: async () => s,
       setSettings: async (p) => (s = { ...s, ...p }),
       launch: async () => { throw new Error('Preview mode: run the app with "npm start" to launch.'); },

@@ -12,7 +12,7 @@ function fakeFetch(routes) {
     if (Array.isArray(r) && Array.isArray(r[0])) r = r.shift(); // queue of responses
     if (!r) return new Response('{}', { status: 404 });
     const [status, json] = typeof r === 'function' ? r(init.body) : r;
-    return new Response(JSON.stringify(json), { status });
+    return new Response(status === 204 ? null : JSON.stringify(json), { status });
   };
   f.calls = calls;
   return f;
@@ -87,4 +87,12 @@ test('ensureFresh keeps a valid token and refreshes an old one', async () => {
   assert.strictEqual(out.refreshed, true);
   assert.strictEqual(out.secrets.mcToken, 'MC');
   assert.strictEqual(out.secrets.refreshToken, 'R2');
+});
+
+test('joinServer posts to Mojang session server with undashed uuid', async () => {
+  const f = fakeFetch({ 'https://sessionserver.mojang.com/session/minecraft/join': (body) => {
+    assert.deepStrictEqual(JSON.parse(body), { accessToken: 'MC', selectedProfile: '069a79f444e94726a5befca90e38aaf5', serverId: 'abc' });
+    return [204, {}];
+  } });
+  await msa.joinServer('MC', '069a79f4-44e9-4726-a5be-fca90e38aaf5', 'abc', { fetch: f });
 });

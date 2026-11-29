@@ -15,6 +15,7 @@ const { AccountStore } = require('../core/accounts');
 const msa = require('../core/msa');
 const { searchModpacks, installModpack } = require('../core/modrinth');
 const { installForge } = require('../core/forge');
+const { SocialClient } = require('../core/social');
 
 const root = process.env.ECLIENT_HOME || path.join(app.getPath('appData'), 'EClient');
 const paths = makePaths(root);
@@ -23,6 +24,7 @@ fs.mkdirSync(paths.cache, { recursive: true });
 const DEFAULTS = {
   memoryMb: 2048, lastVersion: null, javaPath: '', closeOnLaunch: false, width: null, height: null,
   msaClientId: '',
+  socialServer: process.env.ECLIENT_SOCIAL_SERVER || 'ws://localhost:8787',
   appearance: { layout: 'topbar', font: 'regular', accent: 'auto' },
 };
 const loadSettings = () => { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(paths.settings, 'utf8')) }; } catch { return { ...DEFAULTS }; } };
@@ -74,15 +76,16 @@ ipcMain.handle('settings:set', (_e, patch) => {
   const s = { ...cur, ...patch };
   if (patch && patch.appearance) s.appearance = { ...cur.appearance, ...patch.appearance };
   saveSettings(s);
+  if (patch && 'socialServer' in patch && patch.socialServer !== cur.socialServer) startSocial();
   return s;
 });
 
 // ---- accounts ----
 const accountState = () => ({ list: accounts.list(), activeId: (accounts.active() || {}).id || null, tokensSaved: accounts.persistentSecrets });
 ipcMain.handle('accounts:list', () => accountState());
-ipcMain.handle('accounts:addOffline', (_e, name) => { accounts.addOffline(String(name || '')); return accountState(); });
-ipcMain.handle('accounts:remove', (_e, id) => { accounts.remove(String(id)); return accountState(); });
-ipcMain.handle('accounts:setActive', (_e, id) => { accounts.setActive(String(id)); return accountState(); });
+ipcMain.handle('accounts:addOffline', (_e, name) => { accounts.addOffline(String(name || '')); startSocial(); return accountState(); });
+ipcMain.handle('accounts:remove', (_e, id) => { accounts.remove(String(id)); startSocial(); return accountState(); });
+ipcMain.handle('accounts:setActive', (_e, id) => { accounts.setActive(String(id)); startSocial(); return accountState(); });
 
 let msaAbort = null;
 ipcMain.handle('msa:start', async () => {
@@ -97,6 +100,7 @@ ipcMain.handle('msa:start', async () => {
       const { account, secrets } = await msa.completeLogin(ms);
       accounts.upsertMsa(account, secrets);
       send('msa:done', { account, state: accountState() });
+      startSocial();
     } catch (e) {
       if (!ctrl.signal.aborted) send('msa:error', e.message);
     } finally { if (msaAbort === ctrl) msaAbort = null; }
@@ -153,12 +157,47 @@ async function launchVersion(versionId, { gameDir, label } = {}) {
   progress({ stage: 'Launching', done: 1, total: 1 });
   running = launch(cmd, {
     onLine: (line) => send('game:log', line),
-    onExit: (code) => { running = null; send('game:exit', code); if (settings.closeOnLaunch) win.show(); },
+    onExit: (code) => { running = null; setPresence('Online'); send('game:exit', code); if (settings.closeOnLaunch) win.show(); },
   });
+  setPresence(`Playing ${label || versionId}`);
   send('game:started', label || versionId);
   if (settings.closeOnLaunch) win.hide();
   return true;
 }
+
+// ---- friends & chat ----
+let social = null;
+let socialPresence = 'Online';
+function startSocial() {
+  if (social) { social.removeAllListeners(); social.close(); }
+  const active = accounts && accounts.active();
+  if (!active) { social = null; send('social:status', { status: 'error', error: 'Add an account to use friends.' }); return; }
+  social = new SocialClient({
+    url: loadSettings().socialServer,
+    identify: async (serverId) => {
+      const acc = accounts.active();
+      if (acc.type === 'offline') return { mode: 'offline', name: acc.name };
+      const la = await launchAccountFor(acc);
+      await msa.joinServer(la.accessToken, la.uuid, serverId);
+      return { mode: 'msa', name: acc.name };
+    },
+  });
+  social.on('status', (st) => send('social:status', st));
+  social.on('state', (st) => {
+    send('social:state', st);
+    if (socialPresence !== 'Online') social.request('presence', { status: socialPresence }).catch(() => {});
+  });
+  social.on('message', (m) => send('social:message', m));
+  social.connect();
+}
+const setPresence = (status) => { socialPresence = status; if (social && social.status === 'online') social.request('presence', { status }).catch(() => {}); };
+ipcMain.handle('social:get', () => ({ status: social ? social.status : 'idle', error: social ? social.lastError : null, state: social ? social.state : null }));
+ipcMain.handle('social:request', (_e, t, data) => {
+  if (!social) throw new Error('Not connected to the friends server.');
+  if (t === 'presence') throw new Error('Not allowed.');
+  return social.request(String(t), data && typeof data === 'object' ? data : {});
+});
+ipcMain.handle('social:reconnect', () => startSocial());
 
 function checkCanLaunch() {
   if (running) throw new Error('Minecraft is already running.');
@@ -182,5 +221,6 @@ ipcMain.handle('modpacks:play', async (_e, projectId) => {
 app.whenReady().then(() => {
   accounts = new AccountStore(root, cipher, { legacyUsername: loadSettings().username });
   createWindow();
+  win.webContents.once('did-finish-load', startSocial);
 });
 app.on('window-all-closed', () => app.quit());
