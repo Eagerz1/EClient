@@ -11,6 +11,7 @@ const { installVersion, listInstalled } = require('../core/install');
 const { ensureRuntime } = require('../core/java');
 const { buildLaunchCommand, launch } = require('../core/launch');
 const { offlineAccount, validUsername } = require('../core/auth');
+const { searchModpacks, installModpack } = require('../core/modrinth');
 
 const root = process.env.ECLIENT_HOME || path.join(app.getPath('appData'), 'EClient');
 const paths = makePaths(root);
@@ -62,15 +63,11 @@ ipcMain.handle('link:open', (_e, url) => {
 });
 ipcMain.on('window', (_e, action) => { if (action === 'min') win.minimize(); else if (action === 'close') win.close(); });
 
-ipcMain.handle('game:launch', async (_e, versionId) => {
-  if (running) throw new Error('Minecraft is already running.');
+async function launchVersion(versionId, { gameDir, label } = {}) {
   const settings = loadSettings();
-  if (!validUsername(settings.username)) throw new Error('Username must be 3–16 letters, numbers or _.');
-  saveSettings({ ...settings, lastVersion: versionId });
   const ctx = currentContext();
   const progress = (p) => send('game:progress', p);
-
-  const installed = await installVersion(paths, versionId, { manifest: manifest || (await getManifest()), ctx, onProgress: progress });
+  const installed = await installVersion(paths, versionId, { manifest: manifest || (await getManifest()), ctx, onProgress: progress, gameDir });
   let java = settings.javaPath;
   if (!java) {
     const { component } = requiredJava(installed.version);
@@ -82,9 +79,28 @@ ipcMain.handle('game:launch', async (_e, versionId) => {
     onLine: (line) => send('game:log', line),
     onExit: (code) => { running = null; send('game:exit', code); if (settings.closeOnLaunch) win.show(); },
   });
-  send('game:started', versionId);
+  send('game:started', label || versionId);
   if (settings.closeOnLaunch) win.hide();
   return true;
+}
+
+function checkCanLaunch() {
+  if (running) throw new Error('Minecraft is already running.');
+  if (!validUsername(loadSettings().username)) throw new Error('Username must be 3–16 letters, numbers or _.');
+}
+
+ipcMain.handle('game:launch', async (_e, versionId) => {
+  checkCanLaunch();
+  saveSettings({ ...loadSettings(), lastVersion: versionId });
+  return launchVersion(versionId);
+});
+
+ipcMain.handle('modpacks:search', (_e, opts) => searchModpacks(opts || {}));
+
+ipcMain.handle('modpacks:play', async (_e, projectId) => {
+  checkCanLaunch();
+  const pack = await installModpack(paths, String(projectId), { onProgress: (p) => send('game:progress', p) });
+  return launchVersion(pack.versionId, { gameDir: pack.gameDir, label: pack.name });
 });
 
 app.whenReady().then(createWindow);

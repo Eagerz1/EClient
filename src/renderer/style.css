@@ -172,3 +172,31 @@ body.has-backdrop .vignette { background:
 body.has-backdrop #backdrop { background-position: 75% center; }
 body.has-backdrop .sub { color: #c9d0dd; }
 body.has-backdrop h1 { text-shadow: 0 8px 40px rgba(0,0,0,.45); }
+
+/* ---- Modpacks (Modrinth) ---- */
+.page-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.pack-tools { display: flex; gap: 8px; }
+.search { display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 40px; width: 260px; border-radius: 999px;
+  background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--stroke); color: var(--muted); transition: border-color .2s; }
+.search:focus-within { border-color: color-mix(in srgb, var(--a1) 60%, transparent); }
+.search svg { width: 15px; height: 15px; flex: none; }
+.search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-size: 13.5px; user-select: text; }
+.search input::-webkit-search-cancel-button { filter: invert(1) opacity(.5); }
+#pack-sort { height: 40px; padding: 0 14px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--stroke);
+  font-size: 13px; color: var(--text); outline: none; cursor: pointer; }
+#pack-sort option { background: #141824; }
+.card.pack .card-img { position: relative; }
+.pack-icon { position: absolute; left: 14px; bottom: -22px; width: 52px; height: 52px; border-radius: 14px; object-fit: cover;
+  background: #141824; border: 3px solid rgba(16,19,27,.95); box-shadow: 0 6px 16px rgba(0,0,0,.4); }
+.card.pack .card-body { padding-top: 30px; }
+.card.pack p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.badge { font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid var(--stroke); color: #cfd5e1; }
+.card-actions { display: flex; gap: 8px; margin-top: 12px; }
+.card-actions .btn { margin-top: 0; }
+.btn-ghost { border: 1px solid var(--stroke-strong); background: transparent; color: var(--text); cursor: pointer; font-weight: 600; font-size: 12.5px;
+  padding: 8px 14px; border-radius: 999px; transition: background .15s; }
+.btn-ghost:hover { background: rgba(255,255,255,.08); }
+.load-more { display: flex; justify-content: center; padding: 24px 0 8px; }
+.load-more .ghost { flex: none; padding: 9px 22px; border-radius: 999px; }
+.load-more [hidden] { display: none; }

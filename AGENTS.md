@@ -9,6 +9,7 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
   - `install.js`: version json → libraries, natives, assets, `inheritsFrom` merge
   - `java.js`: Mojang Java runtime download
   - `launch.js`: builds the java command line (legacy `minecraftArguments` and modern `arguments`)
+  - `modrinth.js`: Modrinth search and `.mrpack` install (only downloads from the spec's allowed hosts, refuses paths outside the instance folder)
   - `auth.js`: offline account. A Microsoft account must return the same shape `{ name, uuid, accessToken, userType, xuid }`.
 - `src/main/`: Electron main process and IPC (`preload.js` is the only bridge to the renderer)
 - `src/renderer/`: UI. `ambient.js` draws the gradient background, `content.js` holds the Modpacks/Affiliates/Store cards, `images/screens/` holds the screen backgrounds. Open `index.html` in a browser to preview the UI with mock data.
@@ -22,5 +23,5 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
 ## Open tasks
 - Microsoft account sign-in (device-code flow → Xbox Live → XSTS → Minecraft token)
 - Settings UI for a custom Java path and window resolution
-- Fabric / Forge installer buttons
+- Forge / NeoForge loader install (their installers run processors) so those modpacks can install too
 - Packaging (electron-builder)

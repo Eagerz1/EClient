@@ -84,8 +84,23 @@
   </main>
 
   <main class="page view" id="view-modpacks" data-view="modpacks" hidden>
-    <header class="page-head"><span class="chip">Modpacks</span><h2>Pick a pack, press play.</h2></header>
+    <header class="page-head page-head-row">
+      <div><span class="chip">Modpacks · from Modrinth</span><h2>Pick a pack, press play.</h2></div>
+      <div class="pack-tools">
+        <label class="search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <input id="pack-search" type="search" placeholder="Search modpacks" spellcheck="false" aria-label="Search modpacks">
+        </label>
+        <select id="pack-sort" aria-label="Sort by">
+          <option value="downloads">Most downloaded</option>
+          <option value="follows">Most followed</option>
+          <option value="updated">Recently updated</option>
+          <option value="newest">Newest</option>
+        </select>
+      </div>
+    </header>
     <div class="cards" id="modpacks"></div>
+    <div class="load-more"><button class="ghost" id="pack-more" hidden>Load more</button></div>
   </main>
 
   <main class="page view" id="view-affiliates" data-view="affiliates" hidden>

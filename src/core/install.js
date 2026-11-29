@@ -73,7 +73,7 @@ function resolveLibraries(version, paths, ctx) {
     const file = path.join(paths.libraries, rel);
     classpath.push(file);
     if (dl.artifact && dl.artifact.url) tasks.push({ url: dl.artifact.url, sha1: dl.artifact.sha1, size: dl.artifact.size, path: file });
-    else if (lib.url) tasks.push({ url: lib.url.replace(/\/?$/, '/') + mavenPath(lib.name), path: file });
+    else if (lib.url) tasks.push({ url: lib.url.replace(/\/?$/, '/') + mavenPath(lib.name), path: file, sha1: lib.sha1, size: lib.size });
   }
   return { classpath, natives, tasks };
 }
@@ -124,11 +124,11 @@ async function linkLegacyAssets(index, version, paths, gameDir) {
  * Make sure everything needed to launch `id` is on disk.
  * Returns the resolved version json plus classpath info for launch.js.
  */
-async function installVersion(paths, id, { manifest, ctx, onProgress = () => {}, signal } = {}) {
+async function installVersion(paths, id, { manifest, ctx, onProgress = () => {}, signal, gameDir: customGameDir } = {}) {
   onProgress({ stage: 'Reading version', done: 0, total: 1 });
   const version = await loadVersion(paths, id, manifest, { signal });
   const jarId = version.jar || version.id;
-  const gameDir = paths.instance(id);
+  const gameDir = customGameDir || paths.instance(id);
   await fsp.mkdir(gameDir, { recursive: true });
 
   const libs = resolveLibraries(version, paths, ctx);
