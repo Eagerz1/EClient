@@ -148,7 +148,11 @@
       img.onerror = () => tryExt(exts.slice(1)).then(resolve);
       img.src = src;
     });
-    return tryExt(['jpg', 'png', 'webp', 'jpeg']).then((src) => (backdropCache[screen] = src));
+    return tryExt(['jpg', 'png', 'webp', 'jpeg']).then(async (src) => {
+      // Screens without their own image reuse the Home image.
+      if (!src && screen !== 'home') src = await findBackdrop('home');
+      return (backdropCache[screen] = src);
+    });
   }
 
   async function showScreen(screen) {
