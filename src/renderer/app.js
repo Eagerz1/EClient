@@ -3,7 +3,7 @@
   // In a plain browser (no Electron) use a mock so the UI can be previewed.
   const api = window.eclient || mockApi();
   const $ = (id) => document.getElementById(id);
-  const scene = new EScene.Scene($('scene'));
+  const ambient = new EAmbient.Ambient($('ambient'));
 
   let groups = [];
   let settings = await api.getSettings();
@@ -12,9 +12,9 @@
   let busy = false;
 
   const ERA_BLURB = {
-    legacy: 'The classic PvP era. Runs on Java 8.',
-    modern: 'Aquatic to Tricky Trials and beyond.',
-    next: 'The new year-based releases.',
+    legacy: 'The classic PvP versions. Runs on Java 8.',
+    modern: 'The long-supported modern line, 1.12 through 1.21.',
+    next: 'The newest year-numbered releases.',
   };
 
   // ---- profile ----
@@ -24,7 +24,7 @@
     const ok = /^[A-Za-z0-9_]{3,16}$/.test(nameInput.value);
     $('username-hint').textContent = ok ? 'Offline account' : '3–16 letters, numbers or _';
     $('username-hint').classList.toggle('bad', !ok);
-    EScene.drawAvatar($('avatar'), nameInput.value || 'Player');
+    $('avatar').textContent = (nameInput.value || 'P').slice(0, 2).toUpperCase();
     return ok;
   };
   refreshName();
@@ -35,7 +35,10 @@
   const mem = $('memory');
   mem.max = Math.max(2048, Math.floor((settings.totalMemMb || 8192) * 0.75 / 512) * 512);
   mem.value = settings.memoryMb;
-  const showMem = () => { $('memory-value').textContent = `${(mem.value / 1024).toFixed(1)} GB`; };
+  const showMem = () => {
+    $('memory-value').textContent = `${(mem.value / 1024).toFixed(1)} GB`;
+    mem.style.setProperty('--fill', `${((mem.value - mem.min) / (mem.max - mem.min)) * 100}%`);
+  };
   showMem();
   mem.addEventListener('input', showMem);
   mem.addEventListener('change', () => api.setSettings({ memoryMb: +mem.value }));
@@ -60,7 +63,7 @@
       const li = document.createElement('li');
       li.tabIndex = 0; li.role = 'option';
       li.setAttribute('aria-selected', String(v.id === selected));
-      li.innerHTML = `<span>${v.id}</span>${v.installed ? '<span class="tag">READY</span>' : ''}`;
+      li.innerHTML = `<span>${v.id}</span>${v.installed ? '<span class="tag">Installed</span>' : ''}`;
       li.onclick = () => selectVersion(v.id);
       li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectVersion(v.id); } };
       ul.appendChild(li);
@@ -70,11 +73,9 @@
   function selectEra(id, keepVersion) {
     era = id;
     document.body.dataset.era = id;
-    scene.setEra(id);
-    EScene.drawCube($('era-cube'), id);
-    EScene.drawCube($('logo-cube'), id);
+    ambient.setEra(id);
     const g = groups.find((x) => x.id === id);
-    $('era-range').textContent = `${g.label} · ${g.range}`;
+    $('era-range').textContent = g.range;
     if (!keepVersion) selected = g.versions[0] && g.versions[0].id;
     renderEras(); renderVersions(); renderSelected();
   }
@@ -105,12 +106,12 @@
 
   // ---- launch ----
   const play = $('play');
-  const setBusy = (b, label) => { busy = b; play.disabled = b; play.textContent = label || 'PLAY'; $('progress').hidden = !b; };
+  const setBusy = (b, label) => { busy = b; play.disabled = b; $('play-label').textContent = label || 'Play'; $('progress').hidden = !b; };
 
   play.onclick = async () => {
     if (!refreshName()) { nameInput.focus(); return; }
     await api.setSettings({ username: nameInput.value, memoryMb: +mem.value });
-    setBusy(true, '...');
+    setBusy(true, 'Preparing…');
     try { await api.launch(selected); }
     catch (e) { setBusy(false); toast(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
   };
@@ -121,7 +122,7 @@
     $('progress-fill').style.width = `${p.total ? (p.done / p.total) * 100 : 0}%`;
   });
   api.onStarted(() => {
-    setBusy(true, 'RUNNING'); $('progress').hidden = true;
+    setBusy(true, 'Running'); $('progress').hidden = true;
     for (const g of groups) for (const v of g.versions) if (v.id === selected) v.installed = true;
     renderVersions();
   });
@@ -152,6 +153,7 @@
 
   async function showScreen(screen) {
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === screen)));
+    moveIndicator();
     document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== screen; });
     if (screen !== 'home') $('console').hidden = true;
     const src = await findBackdrop(screen);
@@ -160,13 +162,22 @@
     if (src) { bd.style.backgroundImage = `url("${src}")`; requestAnimationFrame(() => bd.classList.add('on')); }
     document.body.classList.toggle('has-backdrop', Boolean(src));
   }
+  function moveIndicator() {
+    const btn = document.querySelector('#tabs button[aria-selected="true"]');
+    const ind = $('tab-indicator');
+    if (!btn) return;
+    ind.style.width = `${btn.offsetWidth}px`;
+    ind.style.transform = `translateX(${btn.offsetLeft}px)`;
+  }
+  addEventListener('resize', moveIndicator);
+  if (document.fonts) document.fonts.ready.then(moveIndicator);
   document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => showScreen(b.dataset.view); });
 
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function renderCards(id, items, { meta, action }) {
     const box = $(id); box.innerHTML = '';
     if (!items.length) {
-      box.innerHTML = `<div class="empty-state">Nothing here yet. Add entries to <code>${id}</code> in <code>src/renderer/content.js</code>.</div>`;
+      box.innerHTML = `<div class="empty-state"><span>Nothing here yet. Add entries to <code>${id}</code> in <code>src/renderer/content.js</code>.</span></div>`;
       return;
     }
     for (const it of items) {

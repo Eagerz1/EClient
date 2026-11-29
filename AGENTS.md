@@ -11,10 +11,11 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
   - `launch.js`: builds the java command line (legacy `minecraftArguments` and modern `arguments`)
   - `auth.js`: offline account. A Microsoft account must return the same shape `{ name, uuid, accessToken, userType, xuid }`.
 - `src/main/`: Electron main process and IPC (`preload.js` is the only bridge to the renderer)
-- `src/renderer/`: UI. `scene.js` draws the procedural pixel art. Open `index.html` in a browser to preview the UI with mock data.
+- `src/renderer/`: UI. `ambient.js` draws the gradient background, `content.js` holds the Modpacks/Affiliates/Store cards, `images/screens/` holds the screen backgrounds. Open `index.html` in a browser to preview the UI with mock data.
+- Design direction: modern and clean (Inter, frosted glass, gradient accents). Avoid pixel fonts and blocky Minecraft-style art.
 
 ## Rules
-- Don't bundle Mojang assets (textures, logos, sounds). Generate art procedurally or let users supply their own images.
+- Don't bundle Mojang assets (textures, logos, sounds). Users supply their own screen images.
 - Keep `src/core` free of Electron so it stays testable.
 - Add a fixture-based test to `test/` for any launch or install change.
 
