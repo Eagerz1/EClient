@@ -44,31 +44,51 @@
   mem.addEventListener('change', () => api.setSettings({ memoryMb: +mem.value }));
 
   // ---- versions ----
-  function renderEras() {
-    const nav = $('eras'); nav.innerHTML = '';
-    for (const g of groups) {
+  let versionFilter = 'all';
+  let versionQuery = '';
+  const groupOf = (id) => groups.find((g) => g.versions.some((v) => v.id === id));
+
+  function renderEraFilter() {
+    const box = $('era-filter'); box.innerHTML = '';
+    for (const f of [{ id: 'all', label: 'All' }, ...groups]) {
       const b = document.createElement('button');
-      b.role = 'tab'; b.setAttribute('aria-selected', String(g.id === era));
-      b.innerHTML = `<b>${g.label}</b><span>${g.range}</span>`;
-      b.onclick = () => selectEra(g.id);
-      nav.appendChild(b);
+      b.role = 'tab';
+      b.setAttribute('aria-selected', String(f.id === versionFilter));
+      b.innerHTML = f.id === 'all' ? 'All' : `${f.label}<span>${f.range}</span>`;
+      b.onclick = () => { versionFilter = f.id; renderVersionPage(); };
+      box.appendChild(b);
     }
   }
 
-  function renderVersions() {
-    const ul = $('versions'); ul.innerHTML = '';
-    const g = groups.find((x) => x.id === era);
-    if (!g || !g.versions.length) { ul.innerHTML = '<li class="empty">No releases yet</li>'; return; }
-    for (const v of g.versions) {
-      const li = document.createElement('li');
-      li.tabIndex = 0; li.role = 'option';
-      li.setAttribute('aria-selected', String(v.id === selected));
-      li.innerHTML = `<span>${v.id}</span>${v.installed ? '<span class="tag">Installed</span>' : ''}`;
-      li.onclick = () => selectVersion(v.id);
-      li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectVersion(v.id); } };
-      ul.appendChild(li);
+  function renderVersionPage() {
+    renderEraFilter();
+    const box = $('version-sections'); box.innerHTML = '';
+    const q = versionQuery.toLowerCase();
+    let shown = 0;
+    for (const g of groups) {
+      if (versionFilter !== 'all' && g.id !== versionFilter) continue;
+      const list = g.versions.filter((v) => !q || v.id.toLowerCase().includes(q));
+      if (!list.length) continue;
+      shown += list.length;
+      const sec = document.createElement('section');
+      sec.className = 'version-section';
+      sec.dataset.era = g.id;
+      sec.innerHTML = `<header><h3>${g.label}</h3><span>${g.range}</span><span class="count">${list.length}</span></header><div class="version-grid"></div>`;
+      const grid = sec.querySelector('.version-grid');
+      for (const v of list) {
+        const t = document.createElement('button');
+        t.className = 'version-tile';
+        t.setAttribute('aria-pressed', String(v.id === selected));
+        t.innerHTML = `<b>${v.id}</b><span>${v.installed ? '<i class="dot"></i>Installed' : 'Not installed'}</span>`;
+        t.onclick = () => { selectVersion(v.id); showScreen('home'); };
+        grid.appendChild(t);
+      }
+      box.appendChild(sec);
     }
+    if (!shown) box.innerHTML = '<div class="empty-state"><span>No versions match that search.</span></div>';
   }
+  $('version-search').addEventListener('input', (e) => { versionQuery = e.target.value.trim(); renderVersionPage(); });
+  $('current-version').onclick = () => showScreen('versions');
 
   function selectEra(id, keepVersion) {
     era = id;
@@ -77,13 +97,15 @@
     const g = groups.find((x) => x.id === id);
     $('era-range').textContent = g.range;
     if (!keepVersion) selected = g.versions[0] && g.versions[0].id;
-    renderEras(); renderVersions(); renderSelected();
+    renderVersionPage(); renderSelected();
   }
 
   function selectVersion(id) {
     selected = id;
     api.setSettings({ lastVersion: id });
-    renderVersions(); renderSelected();
+    const g = groupOf(id);
+    if (g && g.id !== era) selectEra(g.id, true);
+    else { renderVersionPage(); renderSelected(); }
   }
 
   function renderSelected() {
@@ -91,6 +113,8 @@
     const v = g && g.versions.find((x) => x.id === selected);
     $('selected-version').textContent = selected || '—';
     $('selected-meta').textContent = v ? `${ERA_BLURB[era]} ${v.installed ? 'Installed.' : 'Downloads on first launch.'}` : '';
+    $('cv-id').textContent = selected || '—';
+    $('cv-family').textContent = g ? g.label : '';
     $('play').disabled = !v || busy;
   }
 
@@ -124,7 +148,7 @@
   api.onStarted(() => {
     setBusy(true, 'Running'); $('progress').hidden = true;
     for (const g of groups) for (const v of g.versions) if (v.id === selected) v.installed = true;
-    renderVersions();
+    renderVersionPage(); renderSelected();
   });
   api.onExit((code) => { setBusy(false); renderSelected(); if (code) toast(`Minecraft exited with code ${code}. Open Console for details.`); });
 

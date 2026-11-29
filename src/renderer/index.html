@@ -25,6 +25,7 @@
     </div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
       <button role="tab" data-view="home" aria-selected="true">Home</button>
+      <button role="tab" data-view="versions" aria-selected="false">Versions</button>
       <button role="tab" data-view="modpacks" aria-selected="false">Modpacks</button>
       <button role="tab" data-view="affiliates" aria-selected="false">Affiliates</button>
       <button role="tab" data-view="store" aria-selected="false">Store</button>
@@ -46,8 +47,15 @@
         </div>
       </section>
 
-      <div class="segmented" id="eras" role="tablist" aria-label="Version family"></div>
-      <ul class="versions" id="versions" role="listbox" aria-label="Versions"></ul>
+      <button class="current-version" id="current-version" aria-label="Change version">
+        <span class="cv-label">Version</span>
+        <span class="cv-row"><b id="cv-id">—</b><span class="cv-family" id="cv-family"></span></span>
+        <span class="cv-change">Change
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+
+      
 
       <section class="settings">
         <div class="setting-row"><label for="memory">Memory</label><span id="memory-value"></span></div>
@@ -81,6 +89,20 @@
         </button>
       </div>
     </section>
+  </main>
+
+  <main class="page view" id="view-versions" data-view="versions" hidden>
+    <header class="page-head page-head-row">
+      <div><span class="chip">Versions</span><h2>Choose your version.</h2></div>
+      <div class="pack-tools">
+        <label class="search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <input id="version-search" type="search" placeholder="Search versions" spellcheck="false" aria-label="Search versions">
+        </label>
+      </div>
+    </header>
+    <div class="filter-pills" id="era-filter" role="tablist" aria-label="Version family"></div>
+    <div id="version-sections"></div>
   </main>
 
   <main class="page view" id="view-modpacks" data-view="modpacks" hidden>

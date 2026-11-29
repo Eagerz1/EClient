@@ -200,3 +200,47 @@ body.has-backdrop h1 { text-shadow: 0 8px 40px rgba(0,0,0,.45); }
 .load-more { display: flex; justify-content: center; padding: 24px 0 8px; }
 .load-more .ghost { flex: none; padding: 9px 22px; border-radius: 999px; }
 .load-more [hidden] { display: none; }
+
+/* ---- Home: current version card ---- */
+.panel-spacer { flex: 1; }
+.current-version { margin: 0 8px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--stroke); background: rgba(255,255,255,.04);
+  display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; text-align: left; cursor: pointer; transition: background .2s, border-color .2s; }
+.current-version:hover { background: rgba(255,255,255,.08); border-color: var(--stroke-strong); }
+.cv-label { grid-column: 1; font-size: 11px; color: var(--faint); font-weight: 500; }
+.cv-row { grid-column: 1; display: flex; align-items: baseline; gap: 8px; }
+.cv-row b { font-size: 20px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.cv-family { font-size: 12px; color: var(--muted); }
+.cv-change { grid-column: 2; grid-row: 1 / 3; align-self: center; display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 600;
+  color: color-mix(in srgb, var(--a1) 70%, #fff); }
+.cv-change svg { width: 14px; height: 14px; transition: transform .2s var(--ease); }
+.current-version:hover .cv-change svg { transform: translateX(2px); }
+
+/* ---- Versions page ---- */
+.filter-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: -8px 0 24px; }
+.filter-pills button { display: inline-flex; align-items: baseline; gap: 8px; border: 1px solid var(--stroke); background: var(--glass); backdrop-filter: blur(20px);
+  color: var(--muted); font-weight: 600; font-size: 13px; padding: 8px 16px; border-radius: 999px; cursor: pointer; transition: all .2s; }
+.filter-pills button span { font-weight: 400; font-size: 11.5px; color: var(--faint); }
+.filter-pills button:hover { color: var(--text); border-color: var(--stroke-strong); }
+.filter-pills button[aria-selected="true"] { color: var(--text); background: rgba(255,255,255,.12); border-color: var(--stroke-strong); }
+.version-section { margin-bottom: 28px; }
+.version-section header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.version-section h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.version-section header span { font-size: 12.5px; color: var(--muted); }
+.version-section .count { margin-left: auto; font-variant-numeric: tabular-nums; padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.07); }
+.version-section[data-era="legacy"] { --a1: #ffb347; --a2: #ff6b6b; }
+.version-section[data-era="modern"] { --a1: #10b981; --a2: #06b6d4; }
+.version-section[data-era="next"]   { --a1: #a78bfa; --a2: #ec4899; }
+.version-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.version-tile { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px; text-align: left;
+  border-radius: 14px; border: 1px solid var(--stroke); background: var(--glass); backdrop-filter: blur(20px); cursor: pointer;
+  transition: transform .2s var(--ease), border-color .2s, background .2s; }
+.version-tile::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(var(--a1), var(--a2)); opacity: .6; }
+.version-tile b { font-size: 17px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.version-tile span { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--faint); }
+.version-tile .dot { width: 6px; height: 6px; border-radius: 50%; background: linear-gradient(135deg, var(--a1), var(--a2)); box-shadow: 0 0 8px var(--a1); }
+.version-tile:hover { transform: translateY(-2px); border-color: var(--stroke-strong); background: rgba(30,34,46,.7); }
+.version-tile[aria-pressed="true"] { border-color: color-mix(in srgb, var(--a1) 70%, transparent);
+  background: color-mix(in srgb, var(--a1) 14%, rgba(16,19,27,.7)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--a1) 40%, transparent), 0 10px 30px rgba(0,0,0,.35); }
+.version-tile[aria-pressed="true"]::before { opacity: 1; }
+.layout .panel { align-self: start; }
+.layout .panel .settings { border-top: 0; padding-top: 18px; }
