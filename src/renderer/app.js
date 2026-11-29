@@ -134,6 +134,63 @@
     log.scrollTop = log.scrollHeight;
   });
 
+  // ---- top bar screens ----
+  const SCREENS = ['home', 'modpacks', 'affiliates', 'store'];
+  const backdropCache = {};
+  function findBackdrop(screen) {
+    if (screen in backdropCache) return Promise.resolve(backdropCache[screen]);
+    const tryExt = (exts) => new Promise((resolve) => {
+      if (!exts.length) return resolve(null);
+      const src = `images/screens/${screen}.${exts[0]}`;
+      const img = new Image();
+      img.onload = () => resolve(src);
+      img.onerror = () => tryExt(exts.slice(1)).then(resolve);
+      img.src = src;
+    });
+    return tryExt(['jpg', 'png', 'webp', 'jpeg']).then((src) => (backdropCache[screen] = src));
+  }
+
+  async function showScreen(screen) {
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === screen)));
+    document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== screen; });
+    if (screen !== 'home') $('console').hidden = true;
+    const src = await findBackdrop(screen);
+    const bd = $('backdrop');
+    bd.classList.remove('on');
+    if (src) { bd.style.backgroundImage = `url("${src}")`; requestAnimationFrame(() => bd.classList.add('on')); }
+    document.body.classList.toggle('has-backdrop', Boolean(src));
+  }
+  document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => showScreen(b.dataset.view); });
+
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function renderCards(id, items, { meta, action }) {
+    const box = $(id); box.innerHTML = '';
+    if (!items.length) {
+      box.innerHTML = `<div class="empty-state">Nothing here yet. Add entries to <code>${id}</code> in <code>src/renderer/content.js</code>.</div>`;
+      return;
+    }
+    for (const it of items) {
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.innerHTML = `<div class="card-img"${it.image ? ` style="background-image:url('${esc(it.image)}')"` : ''}></div>
+        <div class="card-body"><span class="card-meta">${esc(meta(it))}</span><h3>${esc(it.name)}</h3><p>${esc(it.description)}</p>
+        ${it.url || it.version ? `<button class="btn">${esc(action(it))}</button>` : ''}</div>`;
+      const btn = card.querySelector('.btn');
+      if (btn) btn.onclick = () => {
+        if (id === 'modpacks' && it.version && !it.url) { // vanilla-version pack → jump to Home with it selected
+          const g = groups.find((x) => x.versions.some((v) => v.id === it.version));
+          if (g) { selected = it.version; selectEra(g.id, true); showScreen('home'); }
+        } else if (it.url) api.openExternal(it.url);
+      };
+      box.appendChild(card);
+    }
+  }
+  const C = window.ECONTENT || {};
+  renderCards('modpacks', C.modpacks || [], { meta: (p) => [p.loader, p.version].filter(Boolean).join(' · '), action: (p) => (p.url ? 'View pack' : 'Play') });
+  renderCards('affiliates', C.affiliates || [], { meta: (a) => a.tag || 'Affiliate', action: () => 'Visit' });
+  renderCards('store', C.store || [], { meta: (i) => i.price || '', action: () => 'Get it' });
+  showScreen('home');
+
   // ---- misc ----
   $('toggle-log').onclick = () => { $('console').hidden = !$('console').hidden; };
   $('open-folder').onclick = () => api.openFolder('instance');
@@ -158,7 +215,7 @@
       getSettings: async () => s,
       setSettings: async (p) => (s = { ...s, ...p }),
       launch: async () => { throw new Error('Preview mode: run the app with "npm start" to launch.'); },
-      openFolder: async () => {}, window: () => {},
+      openFolder: async () => {}, window: () => {}, openExternal: (u) => window.open(u, '_blank'),
       onProgress: noop, onLog: noop, onStarted: noop, onExit: noop,
     };
   }

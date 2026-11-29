@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
   <title>EClient</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -10,17 +10,24 @@
 </head>
 <body>
   <canvas id="scene" aria-hidden="true"></canvas>
+  <div id="backdrop" aria-hidden="true"></div>
   <div class="vignette"></div>
 
   <header class="titlebar">
     <div class="brand"><canvas id="logo-cube" width="32" height="32"></canvas><span>ECLIENT</span></div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" data-view="home" aria-selected="true">Home</button>
+      <button role="tab" data-view="modpacks" aria-selected="false">Modpacks</button>
+      <button role="tab" data-view="affiliates" aria-selected="false">Affiliates</button>
+      <button role="tab" data-view="store" aria-selected="false">Store</button>
+    </nav>
     <div class="win-btns">
       <button data-win="min" aria-label="Minimize">—</button>
       <button data-win="close" aria-label="Close">✕</button>
     </div>
   </header>
 
-  <main class="layout">
+  <main class="layout view" id="view-home" data-view="home">
     <aside class="panel">
       <section class="profile">
         <canvas id="avatar" width="8" height="8"></canvas>
@@ -62,12 +69,28 @@
     </section>
   </main>
 
+  <main class="page view" id="view-modpacks" data-view="modpacks" hidden>
+    <header class="page-head"><p class="eyebrow">Modpacks</p><h2>Pick a pack, press play.</h2></header>
+    <div class="cards" id="modpacks"></div>
+  </main>
+
+  <main class="page view" id="view-affiliates" data-view="affiliates" hidden>
+    <header class="page-head"><p class="eyebrow">Affiliates</p><h2>Servers and creators we back.</h2></header>
+    <div class="cards" id="affiliates"></div>
+  </main>
+
+  <main class="page view" id="view-store" data-view="store" hidden>
+    <header class="page-head"><p class="eyebrow">Store</p><h2>Cosmetics and perks.</h2></header>
+    <div class="cards" id="store"></div>
+  </main>
+
   <section class="console" id="console" hidden>
     <pre id="log"></pre>
   </section>
 
   <div class="toast" id="toast" role="status" hidden></div>
 
+  <script src="content.js"></script>
   <script src="scene.js"></script>
   <script src="app.js"></script>
 </body>

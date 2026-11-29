@@ -29,9 +29,12 @@ npm test         # core tests (no network needed)
 ```
 Data lives in your OS app-data folder under `EClient/` (override with `ECLIENT_HOME`).
 
-## Images
-All scenery, block icons and avatars are generated procedurally in `src/renderer/scene.js`; no Mojang artwork is bundled.
-To use your own picture for an era, put a PNG at `src/renderer/images/<legacy|modern|next>.png`. It becomes that era's backdrop, and the particles still animate on top.
+## Screens and images
+The top bar has **Home**, **Modpacks**, **Affiliates** and **Store**.
+
+- **Screen backgrounds:** drop an image at `src/renderer/images/screens/<home|modpacks|affiliates|store>.jpg` (png/webp also work). If a screen has no image, it shows the animated pixel scene instead.
+- **Card content:** edit the lists in `src/renderer/content.js` (name, description, image, link). Links must be `https://`.
+- No Mojang artwork is bundled in the repo. Only use images you have the rights to.
 
 ## Notes
 - Apple Silicon: 1.7–1.12 use LWJGL 2, which only ships x86_64 natives, so EClient picks the Intel Java 8 runtime (runs under Rosetta).

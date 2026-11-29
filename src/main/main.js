@@ -55,6 +55,11 @@ ipcMain.handle('versions:list', async () => {
 ipcMain.handle('settings:get', () => ({ ...loadSettings(), totalMemMb: Math.floor(os.totalmem() / 1048576), dataDir: root }));
 ipcMain.handle('settings:set', (_e, patch) => { const s = { ...loadSettings(), ...patch }; saveSettings(s); return s; });
 ipcMain.handle('folder:open', (_e, which) => shell.openPath(which === 'instance' && loadSettings().lastVersion ? paths.instance(loadSettings().lastVersion) : root));
+ipcMain.handle('link:open', (_e, url) => {
+  // Only open real web links from content.js, never file:// or custom schemes.
+  if (typeof url === 'string' && /^https:\/\//i.test(url)) return shell.openExternal(url);
+  return false;
+});
 ipcMain.on('window', (_e, action) => { if (action === 'min') win.minimize(); else if (action === 'close') win.close(); });
 
 ipcMain.handle('game:launch', async (_e, versionId) => {

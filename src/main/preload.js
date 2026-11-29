@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('eclient', {
   launch: (id) => ipcRenderer.invoke('game:launch', id),
   openFolder: (which) => ipcRenderer.invoke('folder:open', which),
   window: (action) => ipcRenderer.send('window', action),
+  openExternal: (url) => ipcRenderer.invoke('link:open', url),
   onProgress: on('game:progress'),
   onLog: on('game:log'),
   onStarted: on('game:started'),
