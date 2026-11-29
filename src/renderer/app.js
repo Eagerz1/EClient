@@ -153,7 +153,6 @@
 
   async function showScreen(screen) {
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === screen)));
-    moveIndicator();
     document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== screen; });
     if (screen !== 'home') $('console').hidden = true;
     const src = await findBackdrop(screen);
@@ -162,15 +161,6 @@
     if (src) { bd.style.backgroundImage = `url("${src}")`; requestAnimationFrame(() => bd.classList.add('on')); }
     document.body.classList.toggle('has-backdrop', Boolean(src));
   }
-  function moveIndicator() {
-    const btn = document.querySelector('#tabs button[aria-selected="true"]');
-    const ind = $('tab-indicator');
-    if (!btn) return;
-    ind.style.width = `${btn.offsetWidth}px`;
-    ind.style.transform = `translateX(${btn.offsetLeft}px)`;
-  }
-  addEventListener('resize', moveIndicator);
-  if (document.fonts) document.fonts.ready.then(moveIndicator);
   document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => showScreen(b.dataset.view); });
 
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

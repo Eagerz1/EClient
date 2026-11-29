@@ -41,14 +41,13 @@ body.has-backdrop .vignette { background: linear-gradient(90deg, rgba(5,7,12,.82
   align-items: center; padding: 0 10px 0 20px; -webkit-app-region: drag; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
 .logo { width: 26px; height: 26px; filter: drop-shadow(0 4px 12px color-mix(in srgb, var(--a1) 45%, transparent)); }
-.tabs { position: relative; display: flex; padding: 4px; gap: 2px; background: var(--glass); backdrop-filter: blur(20px) saturate(1.4);
-  border: 1px solid var(--stroke); border-radius: 999px; -webkit-app-region: no-drag; }
-.tabs button { position: relative; z-index: 1; border: 0; background: transparent; color: var(--muted); font-weight: 500; font-size: 13px;
-  padding: 7px 18px; border-radius: 999px; cursor: pointer; transition: color .2s; }
-.tabs button:hover { color: var(--text); }
-.tabs button[aria-selected="true"] { color: var(--text); }
-.tab-indicator { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 999px;
-  background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px var(--stroke-strong); transition: transform .35s var(--ease), width .35s var(--ease); }
+.tabs { display: flex; gap: 8px; -webkit-app-region: no-drag; }
+.tabs button { border: 1px solid var(--stroke); background: var(--glass); backdrop-filter: blur(20px) saturate(1.4); color: var(--muted);
+  font-weight: 500; font-size: 13px; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+  transition: color .2s, background .2s, border-color .2s, transform .2s var(--ease), box-shadow .2s; }
+.tabs button:hover { color: var(--text); border-color: var(--stroke-strong); background: rgba(30,34,46,.7); transform: translateY(-1px); }
+.tabs button[aria-selected="true"] { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--a1), var(--a2));
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--a2) 40%, transparent), inset 0 1px 0 rgba(255,255,255,.3); }
 .win-btns { justify-self: end; display: flex; gap: 2px; -webkit-app-region: no-drag; }
 .win-btns button { width: 36px; height: 30px; border: 0; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; display: grid; place-items: center; }
 .win-btns svg { width: 12px; height: 12px; }
@@ -165,5 +164,5 @@ h1 { font-size: clamp(64px, 9vw, 112px); line-height: .95; font-weight: 800; let
 
 .view[hidden], .console[hidden], .progress[hidden], .toast[hidden] { display: none !important; }
 
-@media (max-width: 960px) { .layout { grid-template-columns: 260px 1fr; } .console { left: 308px; } .tabs button { padding: 7px 12px; } }
+@media (max-width: 960px) { .layout { grid-template-columns: 260px 1fr; } .console { left: 308px; } .tabs { gap: 6px; } .tabs button { padding: 7px 13px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
