@@ -62,7 +62,7 @@ function groupManifest(manifest, { installed = new Set() } = {}) {
     versions: releases
       .filter((v) => eraOf(v.id) === era.id)
       .sort((a, b) => compareIds(a.id, b.id))
-      .map((v) => ({ id: v.id, url: v.url, sha1: v.sha1, installed: installed.has(v.id) })),
+      .map((v) => ({ id: v.id, url: v.url, sha1: v.sha1, releaseTime: v.releaseTime || null, installed: installed.has(v.id) })),
   })).filter((g) => g.versions.length > 0);
 }
 

@@ -3,6 +3,7 @@
   // In a plain browser (no Electron) use a mock so the UI can be previewed.
   const api = window.eclient || mockApi();
   const $ = (id) => document.getElementById(id);
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ambient = new EAmbient.Ambient($('ambient'));
 
   let groups = [];
@@ -44,9 +45,40 @@
   mem.addEventListener('change', () => api.setSettings({ memoryMb: +mem.value }));
 
   // ---- versions ----
+  // Update names for each version line (shown as the card title).
+  const LINE_NAMES = {
+    '1.7': 'The Update that Changed the World', '1.8': 'The Bountiful Update', '1.12': 'World of Color',
+    '1.13': 'Update Aquatic', '1.14': 'Village & Pillage', '1.15': 'Buzzy Bees', '1.16': 'Nether Update',
+    '1.17': 'Caves & Cliffs: Part I', '1.18': 'Caves & Cliffs: Part II', '1.19': 'The Wild Update',
+    '1.20': 'Trails & Tales', '1.21': 'Tricky Trials',
+  };
   let versionFilter = 'all';
   let versionQuery = '';
+  let openLine = null;
   const groupOf = (id) => groups.find((g) => g.versions.some((v) => v.id === id));
+  const lineKey = (id) => id.split('.').slice(0, 2).join('.');
+  const year = (t) => (t ? new Date(t).getFullYear() : null);
+  const fmtDate = (t) => (t ? new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
+
+  /** Group every family's versions into lines (1.20 → 1.20, 1.20.1 … 1.20.6). */
+  function buildLines() {
+    const lines = [];
+    for (const g of groups) {
+      const byKey = new Map();
+      for (const v of g.versions) {
+        const k = lineKey(v.id);
+        if (!byKey.has(k)) byKey.set(k, { key: k, era: g.id, family: g.label, range: g.range, name: LINE_NAMES[k] || null, versions: [] });
+        byKey.get(k).versions.push(v);
+      }
+      lines.push(...byKey.values());
+    }
+    for (const l of lines) {
+      const years = l.versions.map((v) => year(v.releaseTime)).filter(Boolean);
+      l.years = years.length ? [Math.min(...years), Math.max(...years)] : null;
+      l.installed = l.versions.filter((v) => v.installed).length;
+    }
+    return lines;
+  }
 
   function renderEraFilter() {
     const box = $('era-filter'); box.innerHTML = '';
@@ -60,35 +92,101 @@
     }
   }
 
-  function renderVersionPage() {
+  function renderOverview() {
     renderEraFilter();
-    const box = $('version-sections'); box.innerHTML = '';
+    const box = $('version-lines'); box.innerHTML = '';
     const q = versionQuery.toLowerCase();
-    let shown = 0;
-    for (const g of groups) {
-      if (versionFilter !== 'all' && g.id !== versionFilter) continue;
-      const list = g.versions.filter((v) => !q || v.id.toLowerCase().includes(q));
-      if (!list.length) continue;
-      shown += list.length;
-      const sec = document.createElement('section');
-      sec.className = 'version-section';
-      sec.dataset.era = g.id;
-      sec.innerHTML = `<header><h3>${g.label}</h3><span>${g.range}</span><span class="count">${list.length}</span></header><div class="version-grid"></div>`;
-      const grid = sec.querySelector('.version-grid');
-      for (const v of list) {
-        const t = document.createElement('button');
-        t.className = 'version-tile';
-        t.setAttribute('aria-pressed', String(v.id === selected));
-        t.innerHTML = `<b>${v.id}</b><span>${v.installed ? '<i class="dot"></i>Installed' : 'Not installed'}</span>`;
-        t.onclick = () => { selectVersion(v.id); showScreen('home'); };
-        grid.appendChild(t);
+    const selLine = selected && lineKey(selected);
+    let lastEra = null;
+    let grid = null;
+    const lines = buildLines().filter((l) => (versionFilter === 'all' || l.era === versionFilter)
+      && (!q || l.key.includes(q) || (l.name || '').toLowerCase().includes(q) || l.versions.some((v) => v.id.includes(q))));
+    for (const l of lines) {
+      if (l.era !== lastEra) {
+        lastEra = l.era;
+        const head = document.createElement('div');
+        head.className = 'family-head';
+        head.dataset.era = l.era;
+        head.innerHTML = `<h3>${esc(l.family)}</h3><span>${esc(l.range)}</span>`;
+        box.appendChild(head);
+        grid = document.createElement('div');
+        grid.className = 'line-grid';
+        box.appendChild(grid);
       }
-      box.appendChild(sec);
+      const card = document.createElement('button');
+      card.className = 'line-card';
+      card.dataset.era = l.era;
+      if (l.key === selLine) card.classList.add('current');
+      const yr = l.years ? (l.years[0] === l.years[1] ? l.years[0] : `${l.years[0]}–${String(l.years[1]).slice(-2)}`) : '';
+      card.innerHTML = `
+        <span class="line-glow" aria-hidden="true"></span>
+        <span class="line-top">${yr ? `<span>${yr}</span>` : '<span></span>'}${l.key === selLine ? '<span class="pill-current">Current</span>' : ''}</span>
+        <span class="line-num">${esc(l.key)}</span>
+        <span class="line-name">${esc(l.name || `${l.family} release`)}</span>
+        <span class="line-foot">
+          <span>${l.versions.length} release${l.versions.length > 1 ? 's' : ''} · latest ${esc(l.versions[0].id)}</span>
+          ${l.installed ? `<span class="inst"><i class="dot"></i>${l.installed}</span>` : ''}
+        </span>`;
+      card.onclick = () => openVersionLine(l.key);
+      grid.appendChild(card);
     }
-    if (!shown) box.innerHTML = '<div class="empty-state"><span>No versions match that search.</span></div>';
+    if (!lines.length) box.innerHTML = '<div class="empty-state"><span>No versions match that search.</span></div>';
   }
+
+  function renderDetail() {
+    const l = buildLines().find((x) => x.key === openLine);
+    if (!l) { openLine = null; return renderVersionPage(); }
+    const hero = $('line-hero');
+    hero.dataset.era = l.era;
+    const yr = l.years ? (l.years[0] === l.years[1] ? l.years[0] : `${l.years[0]} – ${l.years[1]}`) : '';
+    hero.innerHTML = `
+      <div class="line-hero-num">${esc(l.key)}</div>
+      <div class="line-hero-text">
+        <span class="chip">${esc(l.family)} · ${esc(l.range)}</span>
+        <h2>${esc(l.name || `Minecraft ${l.key}`)}</h2>
+        <p>${l.versions.length} release${l.versions.length > 1 ? 's' : ''}${yr ? ` · ${yr}` : ''}${l.installed ? ` · ${l.installed} installed` : ''}</p>
+      </div>`;
+    const list = $('sub-list'); list.innerHTML = '';
+    list.dataset.era = l.era;
+    l.versions.forEach((v, i) => {
+      const row = document.createElement('div');
+      row.className = 'sub-row';
+      row.role = 'listitem';
+      const isSel = v.id === selected;
+      if (isSel) row.classList.add('selected');
+      row.innerHTML = `
+        <div class="sub-id"><b>${esc(v.id)}</b>${i === 0 ? '<span class="tag-latest">Latest</span>' : ''}</div>
+        <div class="sub-date">${fmtDate(v.releaseTime)}</div>
+        <div class="sub-status">${v.installed ? '<span class="status ok"><i class="dot"></i>Installed</span>' : '<span class="status">Not installed</span>'}</div>
+        <div class="sub-actions">
+          <button class="btn-ghost" data-act="select" ${isSel ? 'disabled' : ''}>${isSel ? 'Selected' : 'Select'}</button>
+          <button class="btn" data-act="play">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.6.6 0 00.9.5l8.2-5.2a.6.6 0 000-1L5.4 2.3a.6.6 0 00-.9.5z" fill="currentColor"/></svg>
+            Play</button>
+        </div>`;
+      row.querySelector('[data-act=select]').onclick = () => { selectVersion(v.id); renderDetail(); };
+      row.querySelector('[data-act=play]').onclick = () => { selectVersion(v.id); showScreen('home'); if (!busy) $('play').click(); };
+      list.appendChild(row);
+    });
+  }
+
+  function renderVersionPage() {
+    $('versions-overview').hidden = Boolean(openLine);
+    $('versions-detail').hidden = !openLine;
+    if (openLine) renderDetail(); else renderOverview();
+  }
+
+  function openVersionLine(key) {
+    openLine = key;
+    renderVersionPage();
+    const page = $('view-versions');
+    page.scrollTop = 0;
+    $('versions-detail').classList.remove('enter'); void $('versions-detail').offsetWidth; $('versions-detail').classList.add('enter');
+  }
+
+  $('versions-back').onclick = () => { openLine = null; renderVersionPage(); };
   $('version-search').addEventListener('input', (e) => { versionQuery = e.target.value.trim(); renderVersionPage(); });
-  $('current-version').onclick = () => showScreen('versions');
+  $('current-version').onclick = () => { showScreen('versions'); if (selected) openVersionLine(lineKey(selected)); };
 
   function selectEra(id, keepVersion) {
     era = id;
@@ -192,7 +290,6 @@
   }
   document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => showScreen(b.dataset.view); });
 
-  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function renderCards(id, items, { meta, action }) {
     const box = $(id); box.innerHTML = '';
     if (!items.length) {
@@ -298,11 +395,22 @@
     let s = { username: 'Steve_Builds', memoryMb: 4096, totalMemMb: 16384, lastVersion: null };
     const noop = () => () => {};
     return {
-      listVersions: async () => [
-        { id: 'next', label: '26.x', range: '1.26.x / 26.x', versions: mk(['26.1']) },
-        { id: 'modern', label: 'Modern', range: '1.12 – 1.21.x', versions: mk(['1.21.10', '1.21.4', '1.20.6', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2']) },
-        { id: 'legacy', label: 'Legacy', range: '1.7 – 1.8.9', versions: mk(['1.8.9', '1.8.8', '1.7.10', '1.7.2']) },
-      ],
+      listVersions: async () => {
+        // Preview-only sample data (the real app reads Mojang's manifest).
+        const v = (id, d, inst) => ({ id, releaseTime: d, installed: !!inst });
+        return [
+          { id: 'next', label: '26.x', range: '1.26.x / 26.x', versions: [v('26.1', '2026-03-24', 1)] },
+          { id: 'modern', label: 'Modern', range: '1.12 – 1.21.x', versions: [
+            v('1.21.10', '2025-10-07', 1), v('1.21.9', '2025-09-30'), v('1.21.8', '2025-07-17'), v('1.21.5', '2025-03-25'), v('1.21.4', '2024-12-03'), v('1.21.1', '2024-08-08'), v('1.21', '2024-06-13'),
+            v('1.20.6', '2024-04-29'), v('1.20.4', '2023-12-07'), v('1.20.1', '2023-06-12', 1), v('1.20', '2023-06-07'),
+            v('1.19.4', '2023-03-14'), v('1.19.2', '2022-08-05'), v('1.19', '2022-06-07'),
+            v('1.18.2', '2022-02-28'), v('1.18', '2021-11-30'), v('1.17.1', '2021-07-06'), v('1.17', '2021-06-08'),
+            v('1.16.5', '2021-01-15'), v('1.16.1', '2020-06-24'), v('1.15.2', '2020-01-17'), v('1.14.4', '2019-07-19'),
+            v('1.13.2', '2018-10-22'), v('1.12.2', '2017-09-18'), v('1.12', '2017-06-07')] },
+          { id: 'legacy', label: 'Legacy', range: '1.7 – 1.8.9', versions: [
+            v('1.8.9', '2015-12-09', 1), v('1.8.8', '2015-07-28'), v('1.8', '2014-09-02'), v('1.7.10', '2014-06-26'), v('1.7.2', '2013-10-25')] },
+        ];
+      },
       getSettings: async () => s,
       setSettings: async (p) => (s = { ...s, ...p }),
       launch: async () => { throw new Error('Preview mode: run the app with "npm start" to launch.'); },

@@ -27,6 +27,7 @@ test('groupManifest keeps releases only, newest first', () => {
   assert.deepStrictEqual(g.map((x) => x.id), ['next', 'modern', 'legacy']);
   assert.deepStrictEqual(g[1].versions.map((v) => v.id), ['1.21.10', '1.21.4', '1.12.2']);
   assert.strictEqual(g[2].versions[0].installed, true);
+  assert.ok('releaseTime' in g[2].versions[0]);
 });
 
 test('java requirement defaults to 8', () => {
