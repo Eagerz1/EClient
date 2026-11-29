@@ -17,19 +17,30 @@
     next: 'Uses the Java version Mojang specifies.',
   };
 
-  // ---- profile ----
-  const nameInput = $('username');
-  nameInput.value = settings.username;
-  const refreshName = () => {
-    const ok = /^[A-Za-z0-9_]{3,16}$/.test(nameInput.value);
-    $('username-hint').textContent = ok ? 'Offline account' : '3–16 letters, numbers or _';
-    $('username-hint').classList.toggle('bad', !ok);
-    $('avatar').textContent = (nameInput.value || 'P').slice(0, 2).toUpperCase();
-    return ok;
+  // ---- accounts (Home profile box) ----
+  const accApi = api.accounts;
+  let accState = { list: [], activeId: null, tokensSaved: true };
+  const initials = (n) => (n || '?').slice(0, 2).toUpperCase();
+  const activeAccount = () => accState.list.find((a) => a.id === accState.activeId) || null;
+  function renderProfile() {
+    const a = activeAccount();
+    $('avatar').textContent = a ? initials(a.name) : '?';
+    $('profile-name').textContent = a ? a.name : 'No account';
+    $('profile-type').textContent = a ? (a.type === 'msa' ? 'Microsoft account' : 'Offline account') : 'Add one in Settings';
+  }
+  async function refreshAccounts(state) {
+    accState = state || (await accApi.list());
+    renderProfile();
+    if (typeof renderAccountList === 'function') renderAccountList();
+  }
+  await refreshAccounts();
+  $('profile').onclick = () => { showScreen('settings'); location.hash = '#set-accounts'; };
+  const requireAccount = () => {
+    if (activeAccount()) return true;
+    toast('Add an account first.');
+    showScreen('settings');
+    return false;
   };
-  refreshName();
-  nameInput.addEventListener('input', refreshName);
-  nameInput.addEventListener('change', () => refreshName() && api.setSettings({ username: nameInput.value }));
 
   // ---- memory ----
   const mem = $('memory');
@@ -228,8 +239,8 @@
   const setBusy = (b, label) => { busy = b; play.disabled = b; $('play-label').textContent = label || 'Play'; $('progress').hidden = !b; };
 
   play.onclick = async () => {
-    if (!refreshName()) { nameInput.focus(); return; }
-    await api.setSettings({ username: nameInput.value, memoryMb: +mem.value });
+    if (!requireAccount()) return;
+    await api.setSettings({ memoryMb: +mem.value });
     setBusy(true, 'Preparing…');
     try { await api.launch(selected); }
     catch (e) { setBusy(false); toast(cleanErr(e)); }
@@ -356,7 +367,7 @@
 
   async function playPack(p) {
     if (busy) return;
-    if (!refreshName()) { showScreen('home'); nameInput.focus(); return; }
+    if (!requireAccount()) return;
     showScreen('home');
     $('selected-version').textContent = p.name;
     $('selected-meta').textContent = `Modpack · Minecraft ${p.gameVersion} · ${p.loaders.map((l) => LOADER_NAMES[l] || l).join(', ')}`;
@@ -373,6 +384,130 @@
   $('pack-sort').addEventListener('change', (e) => { packState.sort = e.target.value; loadPacks(true); });
   $('pack-more').onclick = () => loadPacks(false);
 
+  // ---- settings: accounts ----
+  function renderAccountList() {
+    const box = $('account-list'); box.innerHTML = '';
+    if (!accState.list.length) box.innerHTML = '<div class="empty-row">No accounts yet.</div>';
+    for (const a of accState.list) {
+      const row = document.createElement('div');
+      row.className = 'account-row' + (a.id === accState.activeId ? ' active' : '');
+      row.innerHTML = `<div class="avatar small">${esc(initials(a.name))}</div>
+        <div class="acc-info"><b>${esc(a.name)}</b><small>${a.type === 'msa' ? 'Microsoft account' : 'Offline account'}</small></div>
+        ${a.id === accState.activeId ? '<span class="acc-active">In use</span>' : '<button class="btn-ghost" data-act="use">Use</button>'}
+        <button class="btn-ghost danger" data-act="remove">Remove</button>`;
+      const use = row.querySelector('[data-act=use]');
+      if (use) use.onclick = async () => refreshAccounts(await accApi.setActive(a.id));
+      row.querySelector('[data-act=remove]').onclick = async () => {
+        if (!confirm(`Remove ${a.name} from this launcher?`)) return;
+        refreshAccounts(await accApi.remove(a.id));
+      };
+      box.appendChild(row);
+    }
+    $('tokens-note').hidden = accState.tokensSaved !== false;
+  }
+  renderAccountList();
+
+  $('add-offline-toggle').onclick = () => { $('add-offline-form').hidden = false; $('offline-name').focus(); };
+  $('add-offline-cancel').onclick = () => { $('add-offline-form').hidden = true; };
+  $('add-offline-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('offline-name').value.trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) { $('offline-hint').classList.add('bad'); return; }
+    try {
+      await refreshAccounts(await accApi.addOffline(name));
+      $('offline-name').value = ''; $('add-offline-form').hidden = true; $('offline-hint').classList.remove('bad');
+    } catch (err) { toast(cleanErr(err)); }
+  };
+
+  let msaLink = null;
+  const closeMsa = () => { $('msa-modal').hidden = true; };
+  $('add-microsoft').onclick = async () => {
+    $('msa-code').textContent = '········';
+    $('msa-status').textContent = 'Requesting a code…';
+    $('msa-modal').hidden = false;
+    try {
+      const r = await accApi.startMicrosoft();
+      msaLink = r.verificationUri;
+      $('msa-code').textContent = r.userCode;
+      $('msa-status').textContent = 'Waiting for you to sign in…';
+    } catch (err) { closeMsa(); toast(cleanErr(err)); }
+  };
+  $('msa-open').onclick = () => msaLink && accApi.openMicrosoftLink(msaLink);
+  $('msa-copy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('msa-code').textContent);
+  $('msa-cancel').onclick = () => { accApi.cancelMicrosoft(); closeMsa(); };
+  accApi.onMicrosoftDone(({ state, account }) => { closeMsa(); refreshAccounts(state); toast(`Signed in as ${account.name}.`, 'ok'); });
+  accApi.onMicrosoftError((msg) => { closeMsa(); toast(msg); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('msa-modal').hidden) $('msa-cancel').click(); });
+
+  const clientIdInput = $('msa-client-id');
+  clientIdInput.value = settings.msaClientId || '';
+  clientIdInput.addEventListener('change', () => api.setSettings({ msaClientId: clientIdInput.value.trim() }));
+
+  // ---- settings: game ----
+  $('java-path').value = settings.javaPath || '';
+  $('java-path').addEventListener('change', (e) => api.setSettings({ javaPath: e.target.value.trim() }));
+  $('res-w').value = settings.width || '';
+  $('res-h').value = settings.height || '';
+  const saveRes = () => api.setSettings({ width: +$('res-w').value || null, height: +$('res-h').value || null });
+  $('res-w').addEventListener('change', saveRes);
+  $('res-h').addEventListener('change', saveRes);
+  $('close-on-launch').checked = Boolean(settings.closeOnLaunch);
+  $('close-on-launch').addEventListener('change', (e) => api.setSettings({ closeOnLaunch: e.target.checked }));
+
+  // ---- settings: appearance ----
+  const ACCENTS = [
+    { id: 'auto', label: 'Version family' },
+    { id: '#23845b', label: 'Green' }, { id: '#2f6fd6', label: 'Blue' }, { id: '#b5641d', label: 'Orange' },
+    { id: '#c23b3b', label: 'Red' }, { id: '#7656c9', label: 'Purple' }, { id: '#5d6573', label: 'Grey' },
+  ];
+  let appearance = { layout: 'topbar', font: 'regular', accent: 'auto', ...(settings.appearance || {}) };
+  const onAccent = (hex) => { // pick black or white text for contrast
+    const n = parseInt(hex.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    return lum > 0.6 ? '#111111' : '#ffffff';
+  };
+  function applyAppearance() {
+    document.body.dataset.layout = appearance.layout;
+    document.body.dataset.font = appearance.font;
+    const custom = appearance.accent && appearance.accent !== 'auto';
+    document.body.style.setProperty('--accent', custom ? appearance.accent : '');
+    document.body.style.setProperty('--on-accent', custom ? onAccent(appearance.accent) : '');
+    if (!custom) { document.body.style.removeProperty('--accent'); document.body.style.removeProperty('--on-accent'); }
+    for (const [id, key] of [['opt-layout', 'layout'], ['opt-font', 'font']]) {
+      $(id).querySelectorAll('[role=radio]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === appearance[key])));
+    }
+    $('opt-accent').querySelectorAll('[role=radio]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === appearance.accent
+      || (b.dataset.value === 'custom' && custom && !ACCENTS.some((a) => a.id === appearance.accent)))));
+  }
+  function setAppearance(patch) {
+    appearance = { ...appearance, ...patch };
+    applyAppearance();
+    api.setSettings({ appearance: patch });
+  }
+  for (const [id, key] of [['opt-layout', 'layout'], ['opt-font', 'font']]) {
+    $(id).querySelectorAll('[role=radio]').forEach((b) => { b.onclick = () => setAppearance({ [key]: b.dataset.value }); });
+  }
+  const sw = $('opt-accent');
+  for (const a of ACCENTS) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'radio');
+    b.dataset.value = a.id;
+    b.className = 'swatch' + (a.id === 'auto' ? ' auto' : '');
+    b.title = a.label;
+    b.setAttribute('aria-label', a.label);
+    if (a.id === 'auto') b.textContent = 'Version family'; else b.style.setProperty('--sw', a.id);
+    b.onclick = () => setAppearance({ accent: a.id });
+    sw.appendChild(b);
+  }
+  const customLabel = document.createElement('label');
+  customLabel.className = 'swatch custom';
+  customLabel.setAttribute('role', 'radio');
+  customLabel.dataset.value = 'custom';
+  customLabel.title = 'Custom colour';
+  customLabel.innerHTML = '<input type="color" aria-label="Custom colour"><span>Custom</span>';
+  customLabel.querySelector('input').addEventListener('change', (e) => setAppearance({ accent: e.target.value }));
+  sw.appendChild(customLabel);
+  applyAppearance();
+
   showScreen('home');
 
   // ---- misc ----
@@ -382,14 +517,25 @@
 
   function cleanErr(e) { return String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, kind) {
     const t = $('toast'); t.textContent = msg; t.hidden = false;
+    t.classList.toggle('ok', kind === 'ok');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
   }
 
   function mockApi() {
     const mk = (ids) => ids.map((id, i) => ({ id, installed: i === 0 }));
-    let s = { username: 'Steve_Builds', memoryMb: 4096, totalMemMb: 16384, lastVersion: null };
+    let s = { memoryMb: 4096, totalMemMb: 16384, lastVersion: null, appearance: { layout: 'topbar', font: 'regular', accent: 'auto' } };
+    let acc = { list: [{ id: 'offline:steve_builds', type: 'offline', name: 'Steve_Builds' }], activeId: 'offline:steve_builds', tokensSaved: true };
+    const accounts = {
+      list: async () => acc,
+      addOffline: async (name) => { const id = `offline:${name.toLowerCase()}`; acc = { ...acc, list: [...acc.list, { id, type: 'offline', name }], activeId: id }; return acc; },
+      remove: async (id) => { const list = acc.list.filter((a) => a.id !== id); acc = { ...acc, list, activeId: acc.activeId === id ? (list[0] || {}).id || null : acc.activeId }; return acc; },
+      setActive: async (id) => { acc = { ...acc, activeId: id }; return acc; },
+      startMicrosoft: async () => ({ userCode: 'PREVIEW1', verificationUri: 'https://www.microsoft.com/link' }),
+      cancelMicrosoft: async () => {}, openMicrosoftLink: async () => {},
+      onMicrosoftDone: () => () => {}, onMicrosoftError: () => () => {},
+    };
     const noop = () => () => {};
     return {
       listVersions: async () => {
@@ -408,6 +554,7 @@
             v('1.8.9', '2015-12-09', 1), v('1.8.8', '2015-07-28'), v('1.8', '2014-09-02'), v('1.7.10', '2014-06-26'), v('1.7.2', '2013-10-25')] },
         ];
       },
+      accounts,
       getSettings: async () => s,
       setSettings: async (p) => (s = { ...s, ...p }),
       launch: async () => { throw new Error('Preview mode: run the app with "npm start" to launch.'); },

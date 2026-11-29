@@ -10,12 +10,16 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
   - `java.js`: Mojang Java runtime download
   - `launch.js`: builds the java command line (legacy `minecraftArguments` and modern `arguments`)
   - `modrinth.js`: Modrinth search and `.mrpack` install (only downloads from the spec's allowed hosts, refuses paths outside the instance folder)
-  - `auth.js`: offline account. A Microsoft account must return the same shape `{ name, uuid, accessToken, userType, xuid }`.
+  - `auth.js`: offline account helpers.
+  - `msa.js`: Microsoft sign-in (device code → Xbox Live → XSTS → Minecraft token, refresh). Launch accounts share the shape `{ name, uuid, accessToken, userType, xuid }`.
+  - `accounts.js`: account list; tokens are encrypted with the cipher passed in (Electron `safeStorage`), or kept in memory only. Never write tokens in plain text.
 - `src/main/`: Electron main process and IPC (`preload.js` is the only bridge to the renderer)
 - `src/renderer/`: UI. `content.js` holds the Modpacks/Affiliates/Store cards, `images/screens/` holds the screen backgrounds. Open `index.html` in a browser to preview the UI with mock data.
 - Design direction: flat and utilitarian. Solid surfaces, 1px borders, 4–6px radii, one flat accent colour per version family (`--accent`).
   Avoid: gradients (including gradient text), pill/capsule shapes, glows and coloured shadows, backdrop blur/glassmorphism, decorative dots,
-  slogan-style headings, em-dash flourishes, pixel fonts and blocky Minecraft-style art.
+  slogan-style headings, em-dash flourishes and blocky Minecraft-style art.
+- Appearance settings (Settings → Appearance) switch `body[data-layout]` (topbar|sidebar), `body[data-font]` (regular|pixel) and `--accent`.
+  The pixel font is Pixelify Sans (OFL); never bundle Mojang's own font. Keep the regular font as the default.
 
 ## Rules
 - Don't bundle Mojang assets (textures, logos, sounds). Users supply their own screen images.
@@ -23,7 +27,6 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
 - Add a fixture-based test to `test/` for any launch or install change.
 
 ## Open tasks
-- Microsoft account sign-in (device-code flow → Xbox Live → XSTS → Minecraft token)
-- Settings UI for a custom Java path and window resolution
+- Microsoft sign-in needs an Azure client ID approved by Mojang (set in Settings → Accounts → Advanced or `ECLIENT_MSA_CLIENT_ID`)
 - Forge / NeoForge loader install (their installers run processors) so those modpacks can install too
 - Packaging (electron-builder)

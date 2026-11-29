@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, safeStorage } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -10,16 +10,30 @@ const { currentContext } = require('../core/rules');
 const { installVersion, listInstalled } = require('../core/install');
 const { ensureRuntime } = require('../core/java');
 const { buildLaunchCommand, launch } = require('../core/launch');
-const { offlineAccount, validUsername } = require('../core/auth');
+const { offlineAccount } = require('../core/auth');
+const { AccountStore } = require('../core/accounts');
+const msa = require('../core/msa');
 const { searchModpacks, installModpack } = require('../core/modrinth');
 
 const root = process.env.ECLIENT_HOME || path.join(app.getPath('appData'), 'EClient');
 const paths = makePaths(root);
 fs.mkdirSync(paths.cache, { recursive: true });
 
-const DEFAULTS = { username: 'Player', memoryMb: 2048, lastVersion: null, javaPath: '', closeOnLaunch: false };
+const DEFAULTS = {
+  memoryMb: 2048, lastVersion: null, javaPath: '', closeOnLaunch: false, width: null, height: null,
+  msaClientId: '',
+  appearance: { layout: 'topbar', font: 'regular', accent: 'auto' },
+};
 const loadSettings = () => { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(paths.settings, 'utf8')) }; } catch { return { ...DEFAULTS }; } };
 const saveSettings = (s) => fs.writeFileSync(paths.settings, JSON.stringify(s, null, 2));
+
+const cipher = {
+  available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
+  encrypt: (str) => safeStorage.encryptString(str),
+  decrypt: (buf) => safeStorage.decryptString(buf),
+};
+let accounts; // created once the app is ready (safeStorage needs it)
+const clientId = () => process.env.ECLIENT_MSA_CLIENT_ID || loadSettings().msaClientId;
 
 let win;
 let manifest = null;
@@ -54,7 +68,55 @@ ipcMain.handle('versions:list', async () => {
   return groupManifest(m, { installed: listInstalled(paths) });
 });
 ipcMain.handle('settings:get', () => ({ ...loadSettings(), totalMemMb: Math.floor(os.totalmem() / 1048576), dataDir: root }));
-ipcMain.handle('settings:set', (_e, patch) => { const s = { ...loadSettings(), ...patch }; saveSettings(s); return s; });
+ipcMain.handle('settings:set', (_e, patch) => {
+  const cur = loadSettings();
+  const s = { ...cur, ...patch };
+  if (patch && patch.appearance) s.appearance = { ...cur.appearance, ...patch.appearance };
+  saveSettings(s);
+  return s;
+});
+
+// ---- accounts ----
+const accountState = () => ({ list: accounts.list(), activeId: (accounts.active() || {}).id || null, tokensSaved: accounts.persistentSecrets });
+ipcMain.handle('accounts:list', () => accountState());
+ipcMain.handle('accounts:addOffline', (_e, name) => { accounts.addOffline(String(name || '')); return accountState(); });
+ipcMain.handle('accounts:remove', (_e, id) => { accounts.remove(String(id)); return accountState(); });
+ipcMain.handle('accounts:setActive', (_e, id) => { accounts.setActive(String(id)); return accountState(); });
+
+let msaAbort = null;
+ipcMain.handle('msa:start', async () => {
+  if (msaAbort) msaAbort.abort();
+  const id = clientId();
+  const dc = await msa.startDeviceCode(id);
+  const ctrl = new AbortController();
+  msaAbort = ctrl;
+  (async () => {
+    try {
+      const ms = await msa.pollDeviceCode(id, dc, { signal: ctrl.signal });
+      const { account, secrets } = await msa.completeLogin(ms);
+      accounts.upsertMsa(account, secrets);
+      send('msa:done', { account, state: accountState() });
+    } catch (e) {
+      if (!ctrl.signal.aborted) send('msa:error', e.message);
+    } finally { if (msaAbort === ctrl) msaAbort = null; }
+  })();
+  return { userCode: dc.userCode, verificationUri: dc.verificationUri, expiresIn: dc.expiresIn };
+});
+ipcMain.handle('msa:cancel', () => { if (msaAbort) msaAbort.abort(); msaAbort = null; });
+ipcMain.handle('msa:openLink', (_e, url) => {
+  if (typeof url === 'string' && /^https:\/\/(www\.)?microsoft\.com\//i.test(url)) return shell.openExternal(url);
+  return false;
+});
+
+/** The account to launch with, refreshing Microsoft tokens if needed. */
+async function launchAccountFor(active) {
+  if (active.type === 'offline') return offlineAccount(active.name);
+  const secrets = accounts.getSecrets(active.id);
+  if (!secrets) throw new Error(`Sign in again to use ${active.name} (Settings → Accounts).`);
+  const fresh = await msa.ensureFresh(clientId(), active, secrets);
+  if (fresh.refreshed) accounts.setSecrets(active.id, fresh.secrets);
+  return msa.launchAccount(active, fresh.secrets);
+}
 ipcMain.handle('folder:open', (_e, which) => shell.openPath(which === 'instance' && loadSettings().lastVersion ? paths.instance(loadSettings().lastVersion) : root));
 ipcMain.handle('link:open', (_e, url) => {
   // Only open real web links from content.js, never file:// or custom schemes.
@@ -73,7 +135,9 @@ async function launchVersion(versionId, { gameDir, label } = {}) {
     const { component } = requiredJava(installed.version);
     java = await ensureRuntime(paths, component, { onProgress: (p) => progress({ stage: `Java (${component})`, ...p }) });
   }
-  const cmd = buildLaunchCommand({ ...installed, paths, account: offlineAccount(settings.username), java, memoryMb: settings.memoryMb, ctx });
+  const account = await launchAccountFor(accounts.active());
+  const cmd = buildLaunchCommand({ ...installed, paths, account, java, memoryMb: settings.memoryMb, ctx,
+    width: settings.width || undefined, height: settings.height || undefined });
   progress({ stage: 'Launching', done: 1, total: 1 });
   running = launch(cmd, {
     onLine: (line) => send('game:log', line),
@@ -86,7 +150,7 @@ async function launchVersion(versionId, { gameDir, label } = {}) {
 
 function checkCanLaunch() {
   if (running) throw new Error('Minecraft is already running.');
-  if (!validUsername(loadSettings().username)) throw new Error('Username must be 3–16 letters, numbers or _.');
+  if (!accounts.active()) throw new Error('Add an account first (Settings → Accounts).');
 }
 
 ipcMain.handle('game:launch', async (_e, versionId) => {
@@ -103,5 +167,8 @@ ipcMain.handle('modpacks:play', async (_e, projectId) => {
   return launchVersion(pack.versionId, { gameDir: pack.gameDir, label: pack.name });
 });
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  accounts = new AccountStore(root, cipher, { legacyUsername: loadSettings().username });
+  createWindow();
+});
 app.on('window-all-closed', () => app.quit());

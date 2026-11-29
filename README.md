@@ -20,7 +20,9 @@ A minimal Minecraft: Java Edition launcher built with Electron.
 - Handles `inheritsFrom` profiles, so Fabric/Forge version jsons dropped into `versions/` work
 - **Modpacks from Modrinth**: browse, search and sort live. Fabric and Quilt packs install and launch in one click, each in its own folder (`instances/modpack-<slug>`). Forge/NeoForge packs open on Modrinth for now.
 - Flat, minimal UI with one accent colour per version family
-- Offline accounts (Microsoft sign-in is still to do)
+- Microsoft accounts (device-code sign-in, tokens encrypted with the OS keychain) and offline accounts
+- Settings: accounts, Java path, window size, hide-while-playing
+- Appearance: top bar or sidebar navigation, regular or pixel font, accent colour
 
 ## Run
 ```bash
@@ -40,3 +42,6 @@ The top bar has **Home**, **Modpacks**, **Affiliates** and **Store**.
 ## Notes
 - Apple Silicon: 1.7–1.12 use LWJGL 2, which only ships x86_64 natives, so EClient picks the Intel Java 8 runtime (runs under Rosetta).
 - Offline accounts can only join servers in offline mode. Online servers need Microsoft sign-in.
+- Microsoft sign-in needs an Azure app (client) ID that Mojang has approved for the Minecraft API. Register an app in the Azure portal
+  (personal Microsoft accounts, public client flows on), apply for Minecraft API access, then put the ID in Settings → Accounts → Advanced
+  or set `ECLIENT_MSA_CLIENT_ID`.
