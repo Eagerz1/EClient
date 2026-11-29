@@ -1,0 +1,165 @@
+'use strict';
+(async function () {
+  // In a plain browser (no Electron) use a mock so the UI can be previewed.
+  const api = window.eclient || mockApi();
+  const $ = (id) => document.getElementById(id);
+  const scene = new EScene.Scene($('scene'));
+
+  let groups = [];
+  let settings = await api.getSettings();
+  let era = null;
+  let selected = null;
+  let busy = false;
+
+  const ERA_BLURB = {
+    legacy: 'The classic PvP era. Runs on Java 8.',
+    modern: 'Aquatic to Tricky Trials and beyond.',
+    next: 'The new year-based releases.',
+  };
+
+  // ---- profile ----
+  const nameInput = $('username');
+  nameInput.value = settings.username;
+  const refreshName = () => {
+    const ok = /^[A-Za-z0-9_]{3,16}$/.test(nameInput.value);
+    $('username-hint').textContent = ok ? 'Offline account' : '3–16 letters, numbers or _';
+    $('username-hint').classList.toggle('bad', !ok);
+    EScene.drawAvatar($('avatar'), nameInput.value || 'Player');
+    return ok;
+  };
+  refreshName();
+  nameInput.addEventListener('input', refreshName);
+  nameInput.addEventListener('change', () => refreshName() && api.setSettings({ username: nameInput.value }));
+
+  // ---- memory ----
+  const mem = $('memory');
+  mem.max = Math.max(2048, Math.floor((settings.totalMemMb || 8192) * 0.75 / 512) * 512);
+  mem.value = settings.memoryMb;
+  const showMem = () => { $('memory-value').textContent = `${(mem.value / 1024).toFixed(1)} GB`; };
+  showMem();
+  mem.addEventListener('input', showMem);
+  mem.addEventListener('change', () => api.setSettings({ memoryMb: +mem.value }));
+
+  // ---- versions ----
+  function renderEras() {
+    const nav = $('eras'); nav.innerHTML = '';
+    for (const g of groups) {
+      const b = document.createElement('button');
+      b.role = 'tab'; b.setAttribute('aria-selected', String(g.id === era));
+      b.innerHTML = `<b>${g.label}</b><span>${g.range}</span>`;
+      b.onclick = () => selectEra(g.id);
+      nav.appendChild(b);
+    }
+  }
+
+  function renderVersions() {
+    const ul = $('versions'); ul.innerHTML = '';
+    const g = groups.find((x) => x.id === era);
+    if (!g || !g.versions.length) { ul.innerHTML = '<li class="empty">No releases yet</li>'; return; }
+    for (const v of g.versions) {
+      const li = document.createElement('li');
+      li.tabIndex = 0; li.role = 'option';
+      li.setAttribute('aria-selected', String(v.id === selected));
+      li.innerHTML = `<span>${v.id}</span>${v.installed ? '<span class="tag">READY</span>' : ''}`;
+      li.onclick = () => selectVersion(v.id);
+      li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectVersion(v.id); } };
+      ul.appendChild(li);
+    }
+  }
+
+  function selectEra(id, keepVersion) {
+    era = id;
+    document.body.dataset.era = id;
+    scene.setEra(id);
+    EScene.drawCube($('era-cube'), id);
+    EScene.drawCube($('logo-cube'), id);
+    const g = groups.find((x) => x.id === id);
+    $('era-range').textContent = `${g.label} · ${g.range}`;
+    if (!keepVersion) selected = g.versions[0] && g.versions[0].id;
+    renderEras(); renderVersions(); renderSelected();
+  }
+
+  function selectVersion(id) {
+    selected = id;
+    api.setSettings({ lastVersion: id });
+    renderVersions(); renderSelected();
+  }
+
+  function renderSelected() {
+    const g = groups.find((x) => x.id === era);
+    const v = g && g.versions.find((x) => x.id === selected);
+    $('selected-version').textContent = selected || '—';
+    $('selected-meta').textContent = v ? `${ERA_BLURB[era]} ${v.installed ? 'Installed.' : 'Downloads on first launch.'}` : '';
+    $('play').disabled = !v || busy;
+  }
+
+  try {
+    groups = await api.listVersions();
+  } catch (e) {
+    toast(`Couldn't load versions: ${e.message}`);
+    groups = [];
+  }
+  const last = settings.lastVersion && groups.find((g) => g.versions.some((v) => v.id === settings.lastVersion));
+  if (last) { selected = settings.lastVersion; selectEra(last.id, true); }
+  else if (groups.length) selectEra(groups.find((g) => g.id === 'modern') ? 'modern' : groups[0].id);
+
+  // ---- launch ----
+  const play = $('play');
+  const setBusy = (b, label) => { busy = b; play.disabled = b; play.textContent = label || 'PLAY'; $('progress').hidden = !b; };
+
+  play.onclick = async () => {
+    if (!refreshName()) { nameInput.focus(); return; }
+    await api.setSettings({ username: nameInput.value, memoryMb: +mem.value });
+    setBusy(true, '...');
+    try { await api.launch(selected); }
+    catch (e) { setBusy(false); toast(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
+  };
+
+  api.onProgress((p) => {
+    $('progress-stage').textContent = p.stage;
+    $('progress-count').textContent = p.total > 1 ? `${p.done} / ${p.total}` : '';
+    $('progress-fill').style.width = `${p.total ? (p.done / p.total) * 100 : 0}%`;
+  });
+  api.onStarted(() => {
+    setBusy(true, 'RUNNING'); $('progress').hidden = true;
+    for (const g of groups) for (const v of g.versions) if (v.id === selected) v.installed = true;
+    renderVersions();
+  });
+  api.onExit((code) => { setBusy(false); renderSelected(); if (code) toast(`Minecraft exited with code ${code}. Open Console for details.`); });
+
+  const log = $('log');
+  api.onLog((line) => {
+    log.textContent += line + '\n';
+    if (log.textContent.length > 200000) log.textContent = log.textContent.slice(-150000);
+    log.scrollTop = log.scrollHeight;
+  });
+
+  // ---- misc ----
+  $('toggle-log').onclick = () => { $('console').hidden = !$('console').hidden; };
+  $('open-folder').onclick = () => api.openFolder('instance');
+  document.querySelectorAll('[data-win]').forEach((b) => { b.onclick = () => api.window(b.dataset.win); });
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
+  }
+
+  function mockApi() {
+    const mk = (ids) => ids.map((id, i) => ({ id, installed: i === 0 }));
+    let s = { username: 'Steve_Builds', memoryMb: 4096, totalMemMb: 16384, lastVersion: null };
+    const noop = () => () => {};
+    return {
+      listVersions: async () => [
+        { id: 'next', label: '26.x', range: '1.26.x / 26.x', versions: mk(['26.1']) },
+        { id: 'modern', label: 'Modern', range: '1.12 – 1.21.x', versions: mk(['1.21.10', '1.21.4', '1.20.6', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2']) },
+        { id: 'legacy', label: 'Legacy', range: '1.7 – 1.8.9', versions: mk(['1.8.9', '1.8.8', '1.7.10', '1.7.2']) },
+      ],
+      getSettings: async () => s,
+      setSettings: async (p) => (s = { ...s, ...p }),
+      launch: async () => { throw new Error('Preview mode: run the app with "npm start" to launch.'); },
+      openFolder: async () => {}, window: () => {},
+      onProgress: noop, onLog: noop, onStarted: noop, onExit: noop,
+    };
+  }
+})();

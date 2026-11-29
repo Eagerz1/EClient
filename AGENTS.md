@@ -1,0 +1,25 @@
+# Notes for agents (Claude Code / Codex)
+
+Both Claude Code and Codex work on this repo. Keep changes small and focused, and run `npm test` before committing.
+
+## Layout
+- `src/core/`: pure Node with no Electron imports, unit-tested in `test/`
+  - `versions.js`: supported ranges (`ERAS`). Change version support here and nowhere else.
+  - `rules.js`: Mojang `rules` evaluation (os/arch/features)
+  - `install.js`: version json → libraries, natives, assets, `inheritsFrom` merge
+  - `java.js`: Mojang Java runtime download
+  - `launch.js`: builds the java command line (legacy `minecraftArguments` and modern `arguments`)
+  - `auth.js`: offline account. A Microsoft account must return the same shape `{ name, uuid, accessToken, userType, xuid }`.
+- `src/main/`: Electron main process and IPC (`preload.js` is the only bridge to the renderer)
+- `src/renderer/`: UI. `scene.js` draws the procedural pixel art. Open `index.html` in a browser to preview the UI with mock data.
+
+## Rules
+- Don't bundle Mojang assets (textures, logos, sounds). Generate art procedurally or let users supply their own images.
+- Keep `src/core` free of Electron so it stays testable.
+- Add a fixture-based test to `test/` for any launch or install change.
+
+## Open tasks
+- Microsoft account sign-in (device-code flow → Xbox Live → XSTS → Minecraft token)
+- Settings UI for a custom Java path and window resolution
+- Fabric / Forge installer buttons
+- Packaging (electron-builder)

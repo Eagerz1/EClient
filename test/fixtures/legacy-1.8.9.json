@@ -1,0 +1,18 @@
+{
+  "id": "1.8.9", "type": "release", "mainClass": "net.minecraft.client.main.Main",
+  "minecraftArguments": "--username ${auth_player_name} --version ${version_name} --gameDir ${game_directory} --assetsDir ${assets_root} --assetIndex ${assets_index_name} --uuid ${auth_uuid} --accessToken ${auth_access_token} --userProperties ${user_properties} --userType ${user_type}",
+  "assetIndex": { "id": "1.8", "url": "https://example/1.8.json", "sha1": "x" },
+  "downloads": { "client": { "url": "https://example/client.jar", "sha1": "a", "size": 1 } },
+  "libraries": [
+    { "name": "com.mojang:netty:1.6", "downloads": { "artifact": { "path": "com/mojang/netty/1.6/netty-1.6.jar", "url": "https://example/netty.jar", "sha1": "n", "size": 1 } } },
+    { "name": "org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209",
+      "natives": { "linux": "natives-linux", "osx": "natives-osx", "windows": "natives-windows-${arch}" },
+      "extract": { "exclude": ["META-INF/"] },
+      "downloads": { "classifiers": {
+        "natives-linux": { "path": "org/lwjgl/lwjgl/lwjgl-platform/2.9.4/lwjgl-platform-natives-linux.jar", "url": "https://example/l.jar", "sha1": "l", "size": 1 },
+        "natives-windows-64": { "path": "org/lwjgl/lwjgl/lwjgl-platform/2.9.4/lwjgl-platform-natives-windows-64.jar", "url": "https://example/w.jar", "sha1": "w", "size": 1 }
+      } } },
+    { "name": "tv.twitch:twitch-platform:6.5", "rules": [{ "action": "allow" }, { "action": "disallow", "os": { "name": "linux" } }],
+      "downloads": { "artifact": { "path": "tv/twitch/twitch-platform-6.5.jar", "url": "https://example/t.jar", "sha1": "t", "size": 1 } } }
+  ]
+}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <title>EClient</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="vignette"></div>
+
+  <header class="titlebar">
+    <div class="brand"><canvas id="logo-cube" width="32" height="32"></canvas><span>ECLIENT</span></div>
+    <div class="win-btns">
+      <button data-win="min" aria-label="Minimize">—</button>
+      <button data-win="close" aria-label="Close">✕</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel">
+      <section class="profile">
+        <canvas id="avatar" width="8" height="8"></canvas>
+        <div class="field">
+          <label for="username">Player</label>
+          <input id="username" maxlength="16" spellcheck="false" autocomplete="off">
+          <small id="username-hint">Offline account</small>
+        </div>
+      </section>
+
+      <nav class="eras" id="eras" role="tablist"></nav>
+      <ul class="versions" id="versions" role="listbox" aria-label="Versions"></ul>
+
+      <section class="settings">
+        <label for="memory">Memory <b id="memory-value"></b></label>
+        <input id="memory" type="range" min="1024" step="512">
+        <div class="row">
+          <button class="ghost" id="open-folder">Game folder</button>
+          <button class="ghost" id="toggle-log">Console</button>
+        </div>
+      </section>
+    </aside>
+
+    <section class="hero">
+      <div class="hero-text">
+        <canvas id="era-cube" width="96" height="96"></canvas>
+        <p class="eyebrow" id="era-range"></p>
+        <h1 id="selected-version">—</h1>
+        <p class="sub" id="selected-meta"></p>
+      </div>
+
+      <div class="playbar">
+        <div class="progress" id="progress" hidden>
+          <div class="progress-label"><span id="progress-stage"></span><span id="progress-count"></span></div>
+          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+        <button class="play" id="play">PLAY</button>
+      </div>
+    </section>
+  </main>
+
+  <section class="console" id="console" hidden>
+    <pre id="log"></pre>
+  </section>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="scene.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "id": "1.21.4", "type": "release", "mainClass": "net.minecraft.client.main.Main",
+  "javaVersion": { "component": "java-runtime-delta", "majorVersion": 21 },
+  "arguments": {
+    "game": ["--username", "${auth_player_name}", "--version", "${version_name}", "--gameDir", "${game_directory}",
+      "--assetsDir", "${assets_root}", "--assetIndex", "${assets_index_name}", "--uuid", "${auth_uuid}",
+      "--accessToken", "${auth_access_token}", "--userType", "${user_type}", "--versionType", "${version_type}",
+      { "rules": [{ "action": "allow", "features": { "is_demo_user": true } }], "value": "--demo" },
+      { "rules": [{ "action": "allow", "features": { "has_custom_resolution": true } }], "value": ["--width", "${resolution_width}", "--height", "${resolution_height}"] }],
+    "jvm": [
+      { "rules": [{ "action": "allow", "os": { "name": "osx" } }], "value": ["-XstartOnFirstThread"] },
+      "-Djava.library.path=${natives_directory}", "-Dminecraft.launcher.brand=${launcher_name}", "-cp", "${classpath}"]
+  },
+  "assetIndex": { "id": "19", "url": "https://example/19.json", "sha1": "x" },
+  "logging": { "client": { "argument": "-Dlog4j.configurationFile=${path}", "file": { "id": "client-1.21.2.xml", "url": "https://example/log.xml", "sha1": "g", "size": 1 } } },
+  "libraries": [
+    { "name": "org.lwjgl:lwjgl:3.3.3", "downloads": { "artifact": { "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3.jar", "url": "https://example/l3.jar", "sha1": "a", "size": 1 } } },
+    { "name": "org.lwjgl:lwjgl:3.3.3:natives-linux", "rules": [{ "action": "allow", "os": { "name": "linux" } }],
+      "downloads": { "artifact": { "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-linux.jar", "url": "https://example/l3n.jar", "sha1": "b", "size": 1 } } },
+    { "name": "org.lwjgl:lwjgl:3.3.3:natives-windows", "rules": [{ "action": "allow", "os": { "name": "windows" } }],
+      "downloads": { "artifact": { "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-windows.jar", "url": "https://example/l3w.jar", "sha1": "c", "size": 1 } } }
+  ]
+}
