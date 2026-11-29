@@ -566,7 +566,7 @@
           description: 'Placeholder shown only in browser preview. The real app lists live packs from Modrinth.',
           downloads: 1200000 - (offset + i) * 97000, icon: null, image: null,
           gameVersion: ['1.21.1', '1.20.1', '1.12.2'][i % 3], loaders: [['fabric'], ['quilt'], ['forge']][i % 3],
-          installable: i % 3 !== 2, url: 'https://modrinth.com/modpacks',
+          installable: true, url: 'https://modrinth.com/modpacks',
         })),
       }),
       openFolder: async () => {}, window: () => {}, openExternal: (u) => window.open(u, '_blank'),

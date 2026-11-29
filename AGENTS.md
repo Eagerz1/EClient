@@ -9,6 +9,7 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
   - `install.js`: version json → libraries, natives, assets, `inheritsFrom` merge
   - `java.js`: Mojang Java runtime download
   - `launch.js`: builds the java command line (legacy `minecraftArguments` and modern `arguments`)
+  - `forge.js`: Forge/NeoForge installer (legacy `versionInfo` format and modern processors). Processors run with the version's Java.
   - `modrinth.js`: Modrinth search and `.mrpack` install (only downloads from the spec's allowed hosts, refuses paths outside the instance folder)
   - `auth.js`: offline account helpers.
   - `msa.js`: Microsoft sign-in (device code → Xbox Live → XSTS → Minecraft token, refresh). Launch accounts share the shape `{ name, uuid, accessToken, userType, xuid }`.
@@ -28,5 +29,5 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
 
 ## Open tasks
 - Microsoft sign-in needs an Azure client ID approved by Mojang (set in Settings → Accounts → Advanced or `ECLIENT_MSA_CLIENT_ID`)
-- Forge / NeoForge loader install (their installers run processors) so those modpacks can install too
+- Forge/NeoForge install is implemented but only fixture-tested; verify against real installers (1.12.2, 1.16.5, 1.20.1, 1.21.x NeoForge)
 - Packaging (electron-builder)

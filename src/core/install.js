@@ -41,6 +41,13 @@ async function loadVersion(paths, id, manifest, { signal } = {}) {
   return json;
 }
 
+/** Normalise a maven repo URL (https, Forge's moved host, trailing slash). */
+function mavenBase(url) {
+  return url.replace(/^http:\/\//, 'https://')
+    .replace(/^https:\/\/files\.minecraftforge\.net\/maven\/?/, 'https://maven.minecraftforge.net/')
+    .replace(/\/?$/, '/');
+}
+
 function nativeClassifier(lib, ctx) {
   if (!lib.natives || !lib.natives[ctx.os]) return null;
   return lib.natives[ctx.os].replace('${arch}', ctx.is64 ? '64' : '32');
@@ -73,7 +80,8 @@ function resolveLibraries(version, paths, ctx) {
     const file = path.join(paths.libraries, rel);
     classpath.push(file);
     if (dl.artifact && dl.artifact.url) tasks.push({ url: dl.artifact.url, sha1: dl.artifact.sha1, size: dl.artifact.size, path: file });
-    else if (lib.url) tasks.push({ url: lib.url.replace(/\/?$/, '/') + mavenPath(lib.name), path: file, sha1: lib.sha1, size: lib.size });
+    else if (lib.url) tasks.push({ url: mavenBase(lib.url) + mavenPath(lib.name), path: file, sha1: lib.sha1, size: lib.size });
+    else if (!dl.artifact) tasks.push({ url: `https://libraries.minecraft.net/${mavenPath(lib.name)}`, path: file }); // old-style entry (e.g. legacy Forge)
   }
   return { classpath, natives, tasks };
 }

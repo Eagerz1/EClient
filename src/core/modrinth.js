@@ -11,12 +11,12 @@ const { downloadFile, downloadAll } = require('./download');
 const API = 'https://api.modrinth.com/v2';
 const HEADERS = { 'User-Agent': 'EClient/0.1.0 (minecraft launcher)' };
 
-// Loaders EClient can install end-to-end (both publish a vanilla-style profile json).
+// Fabric/Quilt publish a vanilla-style profile json; Forge/NeoForge go through forge.js.
 const LOADER_PROFILES = {
   'fabric-loader': (mc, v) => `https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(mc)}/${encodeURIComponent(v)}/profile/json`,
   'quilt-loader': (mc, v) => `https://meta.quiltmc.org/v3/versions/loader/${encodeURIComponent(mc)}/${encodeURIComponent(v)}/profile/json`,
 };
-const INSTALLABLE = new Set(['fabric', 'quilt']);
+const INSTALLABLE = new Set(['fabric', 'quilt', 'forge', 'neoforge']);
 // Hosts the .mrpack spec allows for file downloads.
 const ALLOWED_HOSTS = new Set(['cdn.modrinth.com', 'github.com', 'raw.githubusercontent.com', 'gitlab.com']);
 
@@ -110,13 +110,16 @@ function extractOverrides(zip, gameDir) {
 }
 
 /** Write the loader's profile json so installVersion() can resolve it. Returns the version id to launch. */
-async function prepareLoader(paths, deps, { signal } = {}) {
+async function prepareLoader(paths, deps, { signal, installForgeLike } = {}) {
   const mc = deps.minecraft;
   if (!mc || !isSupported(mc)) throw new Error(`This pack targets Minecraft ${mc || '?'}, which EClient doesn't support.`);
   const loader = Object.keys(LOADER_PROFILES).find((k) => deps[k]);
   if (!loader) {
     const other = ['forge', 'neoforge'].find((k) => deps[k]);
-    if (other) throw new Error(`${other === 'forge' ? 'Forge' : 'NeoForge'} packs aren't supported yet. Open it on Modrinth instead.`);
+    if (other) {
+      if (!installForgeLike) throw new Error(`${other === 'forge' ? 'Forge' : 'NeoForge'} install isn't available here.`);
+      return installForgeLike({ loader: other, mc, version: deps[other] });
+    }
     return mc; // vanilla pack
   }
   const profile = await getJson(LOADER_PROFILES[loader](mc, deps[loader]), { signal });
@@ -129,11 +132,11 @@ async function prepareLoader(paths, deps, { signal } = {}) {
  * Download and unpack a Modrinth modpack into its own instance folder.
  * Returns { versionId, gameDir, name } for the launcher to install & start.
  */
-async function installModpack(paths, projectId, { onProgress = () => {}, signal } = {}) {
+async function installModpack(paths, projectId, { onProgress = () => {}, signal, installForgeLike } = {}) {
   onProgress({ stage: 'Finding pack version', done: 0, total: 1 });
   const project = await getJson(`${API}/project/${encodeURIComponent(projectId)}`, { signal });
   const version = pickVersion(await getJson(`${API}/project/${encodeURIComponent(projectId)}/version`, { signal }));
-  if (!version) throw new Error(`${project.title} has no Fabric or Quilt release for a supported Minecraft version.`);
+  if (!version) throw new Error(`${project.title} has no release for a supported Minecraft version.`);
   const file = version.files.find((f) => f.primary && f.filename.endsWith('.mrpack')) || version.files.find((f) => f.filename.endsWith('.mrpack'));
 
   const gameDir = paths.instance(`modpack-${project.slug}`);
@@ -153,7 +156,7 @@ async function installModpack(paths, projectId, { onProgress = () => {}, signal 
   await downloadAll(tasks, { signal, onProgress: (p) => onProgress({ stage: 'Mods', ...p }) });
   extractOverrides(zip, gameDir);
 
-  const versionId = await prepareLoader(paths, index.dependencies || {}, { signal });
+  const versionId = await prepareLoader(paths, index.dependencies || {}, { signal, installForgeLike });
   await fsp.writeFile(metaFile, JSON.stringify({ projectId, slug: project.slug, name: project.title, packVersionId: version.id, versionId, icon: project.icon_url }, null, 2));
   return { versionId, gameDir, name: project.title };
 }

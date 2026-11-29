@@ -20,19 +20,21 @@ test('mapHit keeps supported versions and flags installable loaders', () => {
   assert.strictEqual(m.installable, true);
   assert.strictEqual(m.url, 'https://modrinth.com/modpack/pack');
   assert.strictEqual(mapHit({ ...hit, versions: ['1.10.2'] }), null);
-  assert.strictEqual(mapHit({ ...hit, categories: ['forge'] }).installable, false);
+  assert.strictEqual(mapHit({ ...hit, categories: ['forge'] }).installable, true);
+  assert.strictEqual(mapHit({ ...hit, categories: ['technology'] }).installable, false);
 });
 
-test('pickVersion: newest Fabric/Quilt release on a supported version', () => {
+test('pickVersion: newest release on a supported version with a known loader', () => {
   const v = (id, gv, loaders, date) => ({ id, game_versions: gv, loaders, date_published: date, files: [{ filename: `${id}.mrpack` }] });
   const picked = pickVersion([
     v('old', ['1.20.1'], ['fabric'], '2024-01-01'),
-    v('forge', ['1.20.1'], ['forge'], '2025-06-01'),
+    v('forge', ['1.20.1'], ['forge'], '2025-04-01'),
+    v('other', ['1.20.1'], ['liteloader'], '2025-08-01'),
     v('unsupported', ['1.10.2'], ['fabric'], '2025-07-01'),
     v('new', ['1.21.1'], ['quilt'], '2025-05-01'),
   ]);
   assert.strictEqual(picked.id, 'new');
-  assert.strictEqual(pickVersion([v('f', ['1.20.1'], ['forge'], '2025-01-01')]), null);
+  assert.strictEqual(pickVersion([v('f', ['1.20.1'], ['liteloader'], '2025-01-01')]), null);
 });
 
 test('packFileTasks: skips server-only files, rejects bad hosts and path traversal', () => {

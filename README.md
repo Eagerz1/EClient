@@ -18,7 +18,7 @@ A minimal Minecraft: Java Edition launcher built with Electron.
 - Downloads the matching Java runtime from Mojang automatically, or uses a Java path you set
 - Separate game folder per version (`instances/<version>`), so 1.8.9 and 1.21 options and mods don't collide
 - Handles `inheritsFrom` profiles, so Fabric/Forge version jsons dropped into `versions/` work
-- **Modpacks from Modrinth**: browse, search and sort live. Fabric and Quilt packs install and launch in one click, each in its own folder (`instances/modpack-<slug>`). Forge/NeoForge packs open on Modrinth for now.
+- **Modpacks from Modrinth**: browse, search and sort live. Fabric, Quilt, Forge and NeoForge packs install and launch in one click, each in its own folder (`instances/modpack-<slug>`).
 - Flat, minimal UI with one accent colour per version family
 - Microsoft accounts (device-code sign-in, tokens encrypted with the OS keychain) and offline accounts
 - Settings: accounts, Java path, window size, hide-while-playing

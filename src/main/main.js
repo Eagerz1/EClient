@@ -14,6 +14,7 @@ const { offlineAccount } = require('../core/auth');
 const { AccountStore } = require('../core/accounts');
 const msa = require('../core/msa');
 const { searchModpacks, installModpack } = require('../core/modrinth');
+const { installForge } = require('../core/forge');
 
 const root = process.env.ECLIENT_HOME || path.join(app.getPath('appData'), 'EClient');
 const paths = makePaths(root);
@@ -125,16 +126,27 @@ ipcMain.handle('link:open', (_e, url) => {
 });
 ipcMain.on('window', (_e, action) => { if (action === 'min') win.minimize(); else if (action === 'close') win.close(); });
 
+async function javaFor(versionJson, progress) {
+  const custom = loadSettings().javaPath;
+  if (custom) return custom;
+  const { component } = requiredJava(versionJson);
+  return ensureRuntime(paths, component, { onProgress: (p) => progress({ stage: `Java (${component})`, ...p }) });
+}
+
+/** Forge/NeoForge: install vanilla first (processors patch its jar), then run the installer. */
+async function installForgeLike({ loader, mc, version }) {
+  const progress = (p) => send('game:progress', p);
+  const vanilla = await installVersion(paths, mc, { manifest: manifest || (await getManifest()), ctx: currentContext(), onProgress: progress });
+  const java = await javaFor(vanilla.version, progress);
+  return installForge(paths, { loader, mc, version }, { java, onProgress: progress });
+}
+
 async function launchVersion(versionId, { gameDir, label } = {}) {
   const settings = loadSettings();
   const ctx = currentContext();
   const progress = (p) => send('game:progress', p);
   const installed = await installVersion(paths, versionId, { manifest: manifest || (await getManifest()), ctx, onProgress: progress, gameDir });
-  let java = settings.javaPath;
-  if (!java) {
-    const { component } = requiredJava(installed.version);
-    java = await ensureRuntime(paths, component, { onProgress: (p) => progress({ stage: `Java (${component})`, ...p }) });
-  }
+  const java = await javaFor(installed.version, progress);
   const account = await launchAccountFor(accounts.active());
   const cmd = buildLaunchCommand({ ...installed, paths, account, java, memoryMb: settings.memoryMb, ctx,
     width: settings.width || undefined, height: settings.height || undefined });
@@ -163,7 +175,7 @@ ipcMain.handle('modpacks:search', (_e, opts) => searchModpacks(opts || {}));
 
 ipcMain.handle('modpacks:play', async (_e, projectId) => {
   checkCanLaunch();
-  const pack = await installModpack(paths, String(projectId), { onProgress: (p) => send('game:progress', p) });
+  const pack = await installModpack(paths, String(projectId), { onProgress: (p) => send('game:progress', p), installForgeLike });
   return launchVersion(pack.versionId, { gameDir: pack.gameDir, label: pack.name });
 });
 
