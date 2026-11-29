@@ -4,7 +4,6 @@
   const api = window.eclient || mockApi();
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ambient = new EAmbient.Ambient($('ambient'));
 
   let groups = [];
   let settings = await api.getSettings();
@@ -13,9 +12,9 @@
   let busy = false;
 
   const ERA_BLURB = {
-    legacy: 'The classic PvP versions. Runs on Java 8.',
-    modern: 'The long-supported modern line, 1.12 through 1.21.',
-    next: 'The newest year-numbered releases.',
+    legacy: 'Runs on Java 8.',
+    modern: 'Java 8, 17 or 21 depending on the version.',
+    next: 'Uses the Java version Mojang specifies.',
   };
 
   // ---- profile ----
@@ -119,13 +118,12 @@
       if (l.key === selLine) card.classList.add('current');
       const yr = l.years ? (l.years[0] === l.years[1] ? l.years[0] : `${l.years[0]}–${String(l.years[1]).slice(-2)}`) : '';
       card.innerHTML = `
-        <span class="line-glow" aria-hidden="true"></span>
-        <span class="line-top">${yr ? `<span>${yr}</span>` : '<span></span>'}${l.key === selLine ? '<span class="pill-current">Current</span>' : ''}</span>
+        <span class="line-top">${yr ? `<span>${yr}</span>` : '<span></span>'}${l.key === selLine ? '<span class="mark-current">Current</span>' : ''}</span>
         <span class="line-num">${esc(l.key)}</span>
         <span class="line-name">${esc(l.name || `${l.family} release`)}</span>
         <span class="line-foot">
           <span>${l.versions.length} release${l.versions.length > 1 ? 's' : ''} · latest ${esc(l.versions[0].id)}</span>
-          ${l.installed ? `<span class="inst"><i class="dot"></i>${l.installed}</span>` : ''}
+          ${l.installed ? `<span class="inst">${l.installed} installed</span>` : ''}
         </span>`;
       card.onclick = () => openVersionLine(l.key);
       grid.appendChild(card);
@@ -142,7 +140,7 @@
     hero.innerHTML = `
       <div class="line-hero-num">${esc(l.key)}</div>
       <div class="line-hero-text">
-        <span class="chip">${esc(l.family)} · ${esc(l.range)}</span>
+        <p class="label">${esc(l.family)} · ${esc(l.range)}</p>
         <h2>${esc(l.name || `Minecraft ${l.key}`)}</h2>
         <p>${l.versions.length} release${l.versions.length > 1 ? 's' : ''}${yr ? ` · ${yr}` : ''}${l.installed ? ` · ${l.installed} installed` : ''}</p>
       </div>`;
@@ -155,9 +153,9 @@
       const isSel = v.id === selected;
       if (isSel) row.classList.add('selected');
       row.innerHTML = `
-        <div class="sub-id"><b>${esc(v.id)}</b>${i === 0 ? '<span class="tag-latest">Latest</span>' : ''}</div>
+        <div class="sub-id"><b>${esc(v.id)}</b>${i === 0 ? '<span class="mark-latest">Latest</span>' : ''}</div>
         <div class="sub-date">${fmtDate(v.releaseTime)}</div>
-        <div class="sub-status">${v.installed ? '<span class="status ok"><i class="dot"></i>Installed</span>' : '<span class="status">Not installed</span>'}</div>
+        <div class="sub-status">${v.installed ? '<span class="status ok">Installed</span>' : '<span class="status">Not installed</span>'}</div>
         <div class="sub-actions">
           <button class="btn-ghost" data-act="select" ${isSel ? 'disabled' : ''}>${isSel ? 'Selected' : 'Select'}</button>
           <button class="btn" data-act="play">
@@ -191,7 +189,6 @@
   function selectEra(id, keepVersion) {
     era = id;
     document.body.dataset.era = id;
-    ambient.setEra(id);
     const g = groups.find((x) => x.id === id);
     $('era-range').textContent = g.range;
     if (!keepVersion) selected = g.versions[0] && g.versions[0].id;

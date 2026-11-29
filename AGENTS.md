@@ -12,8 +12,10 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
   - `modrinth.js`: Modrinth search and `.mrpack` install (only downloads from the spec's allowed hosts, refuses paths outside the instance folder)
   - `auth.js`: offline account. A Microsoft account must return the same shape `{ name, uuid, accessToken, userType, xuid }`.
 - `src/main/`: Electron main process and IPC (`preload.js` is the only bridge to the renderer)
-- `src/renderer/`: UI. `ambient.js` draws the gradient background, `content.js` holds the Modpacks/Affiliates/Store cards, `images/screens/` holds the screen backgrounds. Open `index.html` in a browser to preview the UI with mock data.
-- Design direction: modern and clean (Inter, frosted glass, gradient accents). Avoid pixel fonts and blocky Minecraft-style art.
+- `src/renderer/`: UI. `content.js` holds the Modpacks/Affiliates/Store cards, `images/screens/` holds the screen backgrounds. Open `index.html` in a browser to preview the UI with mock data.
+- Design direction: flat and utilitarian. Solid surfaces, 1px borders, 4–6px radii, one flat accent colour per version family (`--accent`).
+  Avoid: gradients (including gradient text), pill/capsule shapes, glows and coloured shadows, backdrop blur/glassmorphism, decorative dots,
+  slogan-style headings, em-dash flourishes, pixel fonts and blocky Minecraft-style art.
 
 ## Rules
 - Don't bundle Mojang assets (textures, logos, sounds). Users supply their own screen images.

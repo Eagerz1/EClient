@@ -9,17 +9,14 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-era="modern">
-  <canvas id="ambient" aria-hidden="true"></canvas>
   <div id="backdrop" aria-hidden="true"></div>
-  <div class="grain" aria-hidden="true"></div>
-  <div class="vignette" aria-hidden="true"></div>
+  <div class="scrim" aria-hidden="true"></div>
 
   <header class="titlebar">
     <div class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--a1)"/><stop offset="1" stop-color="var(--a2)"/></linearGradient></defs>
-        <rect width="32" height="32" rx="9" fill="url(#lg)"/>
-        <path d="M11 9h10v3h-6.5v2.5H20v3h-5.5V20H21v3H11z" fill="#fff"/>
+        <rect width="32" height="32" rx="5" fill="var(--accent)"/>
+        <path d="M11 9h10v3h-6.5v2.5H20v3h-5.5V20H21v3H11z" fill="var(--on-accent)"/>
       </svg>
       <span>EClient</span>
     </div>
@@ -73,7 +70,7 @@
 
     <section class="hero">
       <div class="hero-text">
-        <span class="chip" id="era-range"></span>
+        <p class="label" id="era-range"></p>
         <h1 id="selected-version">—</h1>
         <p class="sub" id="selected-meta"></p>
       </div>
@@ -95,13 +92,13 @@
     <!-- Level 1: main version lines -->
     <section id="versions-overview">
       <header class="page-head page-head-row">
-        <div><span class="chip">Versions</span><h2>Choose your version.</h2></div>
+        <h2>Versions</h2>
         <label class="search">
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
           <input id="version-search" type="search" placeholder="Search, e.g. 1.20.1" spellcheck="false" aria-label="Search versions">
         </label>
       </header>
-      <div class="filter-pills" id="era-filter" role="tablist" aria-label="Version family"></div>
+      <div class="filter" id="era-filter" role="tablist" aria-label="Version family"></div>
       <div id="version-lines"></div>
     </section>
 
@@ -118,7 +115,7 @@
 
   <main class="page view" id="view-modpacks" data-view="modpacks" hidden>
     <header class="page-head page-head-row">
-      <div><span class="chip">Modpacks · from Modrinth</span><h2>Pick a pack, press play.</h2></div>
+      <div><h2>Modpacks</h2><p class="page-sub">From Modrinth</p></div>
       <div class="pack-tools">
         <label class="search">
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
@@ -137,12 +134,12 @@
   </main>
 
   <main class="page view" id="view-affiliates" data-view="affiliates" hidden>
-    <header class="page-head"><span class="chip">Affiliates</span><h2>Servers and creators we back.</h2></header>
+    <header class="page-head"><h2>Affiliates</h2></header>
     <div class="cards" id="affiliates"></div>
   </main>
 
   <main class="page view" id="view-store" data-view="store" hidden>
-    <header class="page-head"><span class="chip">Store</span><h2>Cosmetics and perks.</h2></header>
+    <header class="page-head"><h2>Store</h2></header>
     <div class="cards" id="store"></div>
   </main>
 
@@ -153,7 +150,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="content.js"></script>
-  <script src="ambient.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
