@@ -8,7 +8,10 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "server": "node server/index.js",
-    "server:dev": "node server/index.js --allow-offline"
+    "server:dev": "node server/index.js --allow-offline",
+    "modelkit": "node modelkit/server.js",
+    "modelkit:mcp": "node modelkit/mcp.js",
+    "modelkit:build": "node modelkit/cli.js"
   },
   "dependencies": {
     "adm-zip": "^0.5.16",

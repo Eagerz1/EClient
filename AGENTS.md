@@ -17,6 +17,7 @@ Both Claude Code and Codex work on this repo. Keep changes small and focused, an
   - `social.js`: client for the friends/chat server (challenge → Mojang join → auth, reconnect, request/reply).
 - `server/`: friends & chat server (`social-server.js`, run with `npm run server`). Verifies Microsoft accounts via Mojang
   hasJoined; offline accounts only with `--allow-offline`. Friends-only DMs/groups, size and rate limits. Tests in `test/social.test.js`.
+- `modelkit/`: standalone AI-driven model editor (Blockbench-compatible output). `core.js` runs in Node and the browser; `server.js` (`npm run modelkit`) is the shared session with a live viewer showing each agent's cursor; `mcp.js` is the MCP bridge; `AGENT_GUIDE.md` is the script language. Tests in `test/modelkit.test.js`.
 - `src/main/`: Electron main process and IPC (`preload.js` is the only bridge to the renderer)
 - `src/renderer/`: UI. `content.js` holds the Modpacks/Affiliates/Store cards, `images/screens/` holds the screen backgrounds. Open `index.html` in a browser to preview the UI with mock data.
 - Design direction: flat and utilitarian. Solid surfaces, 1px borders, 4–6px radii, one flat accent colour per version family (`--accent`).

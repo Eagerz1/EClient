@@ -1,0 +1,511 @@
+/* ModelKit core: a small Blockbench-style modeller driven by a line-based script.
+ * Runs unchanged in Node and in the browser (window.ModelKit). No dependencies. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ModelKit = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const FACES = ['north', 'south', 'east', 'west', 'up', 'down'];
+  const SIDES = ['north', 'south', 'east', 'west'];
+  const NORMAL = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+
+  // ---------- colour helpers ----------
+  function hex(c) {
+    let s = c.replace('#', '');
+    if (s.length === 3 || s.length === 4) s = s.split('').map((x) => x + x).join('');
+    if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(s)) throw new Error('bad colour ' + c);
+    const n = parseInt(s.slice(0, 6), 16);
+    return [n >> 16, (n >> 8) & 255, n & 255, s.length === 8 ? parseInt(s.slice(6), 16) : 255];
+  }
+  const toHex = (c) => '#' + c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
+  function hsl2rgb(h, s, l) {
+    h = ((h % 360) + 360) % 360 / 360;
+    const f = (n) => { const k = (n + h * 12) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+    return [f(0), f(8), f(4), 255];
+  }
+  function rgb2hsl([r, g, b]) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const s = d / (1 - Math.abs(2 * l - 1));
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, s, l];
+  }
+  // Hue-shifted ramp: shadows drift toward red/violet, highlights toward yellow; saturation peaks mid-ramp.
+  function autoRamp(base, n, shift) {
+    const [h, s] = rgb2hsl(hex(base));
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0.5 : i / (n - 1);
+      const toward = (target, amt) => { let d = ((target - h + 540) % 360) - 180; return h + Math.sign(d) * Math.min(Math.abs(d), amt); };
+      const hh = t < 0.5 ? toward(280, (0.5 - t) * 2 * shift) : toward(60, (t - 0.5) * 2 * shift);
+      const ss = Math.min(1, s * (0.75 + 0.45 * Math.sin(Math.PI * t)));
+      out.push(hsl2rgb(hh, ss, 0.08 + 0.84 * Math.pow(t, 0.9)));
+    }
+    return out;
+  }
+  // Quantise to whole ramp steps; only a thin seam between steps is dithered (clean pixel-art bands, no checkerboard wash).
+  function band(f, u, v) {
+    const fl = Math.floor(f), t = f - fl;
+    if (t < 0.38) return fl; if (t > 0.62) return fl + 1;
+    return fl + ((t - 0.38) / 0.24 > BAYER[(v & 3) * 4 + (u & 3)] ? 1 : 0);
+  }
+  function rng(seed) { // mulberry32
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  // ---------- model ----------
+  function createModel() {
+    return { tex: { w: 64, h: 64 }, density: 2, layers: [], layer: null, ramps: {}, elements: [], groups: {},
+      pack: { x: 0, y: 0, row: 0 }, name: 'model', vars: {}, warnings: [] };
+  }
+  function newLayer(m, name, blend = 'normal', opacity = 1) {
+    let L = m.layers.find((l) => l.name === name);
+    if (!L) { L = { name, blend, opacity, px: new Uint8ClampedArray(m.tex.w * m.tex.h * 4) }; m.layers.push(L); }
+    else { L.blend = blend; L.opacity = opacity; }
+    m.layer = L;
+    return L;
+  }
+  function resize(m, w, h) {
+    if (w === m.tex.w && h === m.tex.h) return;
+    for (const L of m.layers) {
+      const px = new Uint8ClampedArray(w * h * 4);
+      for (let y = 0; y < Math.min(h, m.tex.h); y++) px.set(L.px.subarray(y * m.tex.w * 4, y * m.tex.w * 4 + Math.min(w, m.tex.w) * 4), y * w * 4);
+      L.px = px;
+    }
+    m.tex.w = w; m.tex.h = h;
+  }
+  // Shelf packer: each element gets a contiguous box-UV block so seams line up.
+  function boxLayout(w, h, d) {
+    return { W: 2 * (d + w), H: d + h, f: {
+      up: [d, 0, w, d], down: [d + w, 0, w, d],
+      east: [0, d, d, h], north: [d, d, w, h], west: [d + w, d, d, h], south: [2 * d + w, d, w, h] } };
+  }
+  function allocate(m, W, H) {
+    const p = m.pack;
+    if (W > m.tex.w) resize(m, 1 << Math.ceil(Math.log2(W)), m.tex.h);
+    if (p.x + W > m.tex.w) { p.x = 0; p.y += p.row; p.row = 0; }
+    while (p.y + H > m.tex.h) resize(m, m.tex.w, m.tex.h * 2);
+    const at = [p.x, p.y];
+    p.x += W; p.row = Math.max(p.row, H);
+    return at;
+  }
+  function layoutElement(m, e) {
+    const s = (a) => Math.max(0, Math.round(a * m.density));
+    const w = s(e.to[0] - e.from[0]), h = s(e.to[1] - e.from[1]), d = s(e.to[2] - e.from[2]);
+    const L = boxLayout(Math.max(w, e.flat === 'x' ? 0 : 1), Math.max(h, 1), Math.max(d, e.flat === 'z' ? 0 : 1));
+    const [ox, oy] = allocate(m, L.W, L.H);
+    e.uv = {};
+    for (const f of FACES) { const r = L.f[f]; if (r[2] > 0 && r[3] > 0) e.uv[f] = [ox + r[0], oy + r[1], r[2], r[3]]; }
+  }
+
+  // ---------- regions ----------
+  function globRe(p) { return new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$'); }
+  function findElements(m, pat) {
+    const re = globRe(pat);
+    const hit = m.elements.filter((e) => re.test(e.name) || (e.group && re.test(e.group)));
+    if (!hit.length) throw new Error('no element matches "' + pat + '"');
+    return hit;
+  }
+  // "#x,y,w,h" | "name[.faces]" with faces = all|sides|ends|north+east...  -> [{rect, face, el}]
+  function regions(m, spec) {
+    const out = [];
+    for (const part of spec.split(',').length > 1 && spec[0] !== '#' ? spec.split(',') : [spec]) {
+      if (part[0] === '#') {
+        const [x, y, w, h] = part.slice(1).split(',').map(Number);
+        out.push({ rect: [x, y, w, h], face: 'north', el: null });
+        continue;
+      }
+      const dot = part.lastIndexOf('.');
+      const name = dot > 0 ? part.slice(0, dot) : part;
+      const fs = dot > 0 ? part.slice(dot + 1) : 'all';
+      const faces = [...new Set(fs.split('+').flatMap((f) => (f === 'all' ? FACES : f === 'sides' ? SIDES : f === 'ends' ? ['up', 'down'] : [f])))];
+      for (const f of faces) if (!FACES.includes(f)) throw new Error('unknown face ' + f);
+      for (const e of findElements(m, name)) for (const f of faces) if (e.uv[f]) out.push({ rect: e.uv[f], face: f, el: e });
+    }
+    return out;
+  }
+
+  // ---------- pixel access ----------
+  function ctx(m, a) {
+    const L = m.layer || newLayer(m, 'base'), W = m.tex.w, px = L.px, alpha = a == null ? 1 : a;
+    const get = (x, y) => { const i = (y * W + x) * 4; return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
+    const set = (x, y, c, k = alpha) => {
+      if (x < 0 || y < 0 || x >= W || y >= m.tex.h || !c) return;
+      const i = (y * W + x) * 4, ca = (c[3] / 255) * k;
+      if (ca >= 1 || px[i + 3] === 0) { px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = Math.round(ca * 255); return; }
+      for (let j = 0; j < 3; j++) px[i + j] = px[i + j] + (c[j] - px[i + j]) * ca;
+      px[i + 3] = Math.max(px[i + 3], ca * 255);
+    };
+    return { get, set, L };
+  }
+  function nearest(ramp, c) {
+    let best = 0, bd = 1e9;
+    ramp.forEach((r, i) => { const d = (r[0] - c[0]) ** 2 * 0.3 + (r[1] - c[1]) ** 2 * 0.59 + (r[2] - c[2]) ** 2 * 0.11; if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+
+  function color(m, tok) {
+    if (tok == null) throw new Error('missing colour');
+    if (tok === 'clear' || tok === 'none') return [0, 0, 0, 0];
+    if (tok[0] === '#') return hex(tok);
+    const mm = /^([a-z_][\w-]*)\.(-?\d+)$/i.exec(tok);
+    if (mm && m.ramps[mm[1]]) { const r = m.ramps[mm[1]]; return r[Math.max(0, Math.min(r.length - 1, +mm[2]))]; }
+    throw new Error('unknown colour "' + tok + '" (use #hex or ramp.N)');
+  }
+  function ramp(m, tok) { const r = m.ramps[tok]; if (!r) throw new Error('unknown ramp "' + tok + '"'); return r; }
+
+  // Patterns are drawn in face-local coords (u right, v down).
+  const MEANDER = ['11111110', '00000010', '01111010', '01001010', '01011010', '01000010', '01111110', '00000000'];
+  const SCALES = ['0111', '1000', '1000', '1101', '0010', '0010']; // offset rows of arcs
+
+  // Each op: (m, regionList, args, kv, rnd) -> paints. Shared loop helper:
+  function eachPx(r, fn) { const [x0, y0, w, h] = r.rect; for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) fn(x0 + u, y0 + v, u, v, w, h); }
+  // R = one ramp, or null = auto: each pixel moves along whichever palette it already belongs to.
+  function shiftRamp(R, c, k, m) {
+    if (!c[3]) return null;
+    let ramp = R;
+    if (!R) { let bd = 1e9; for (const r of Object.values(m.ramps)) { const i = nearest(r, c), d = dist(r[i], c); if (d < bd) { bd = d; ramp = r; } } if (!ramp) return null; }
+    const i = nearest(ramp, c), j = Math.max(0, Math.min(ramp.length - 1, i + k));
+    return j === i ? null : ramp[j];
+  }
+  const dist = (a, b) => (a[0] - b[0]) ** 2 * 0.3 + (a[1] - b[1]) ** 2 * 0.59 + (a[2] - b[2]) ** 2 * 0.11;
+  const optRamp = (m, a) => (a[0] && m.ramps[a[0]]) || null;
+
+  const PAINT = {
+    fill(m, rs, a, kv, P) { const c = color(m, a[0]); for (const r of rs) eachPx(r, (x, y) => P.set(x, y, c)); },
+    clear(m, rs) { const L = m.layer; for (const r of rs) eachPx(r, (x, y) => { const i = (y * m.tex.w + x) * 4; L.px[i + 3] = 0; }); },
+    // vertical (or horizontal) stepped gradient across a ramp range, bayer-dithered: no smooth airbrush
+    steps(m, rs, a, kv, P) {
+      const R = ramp(m, a[0]), lo = +(kv.from ?? 0), hi = +(kv.to ?? R.length - 1), dir = kv.dir || 'down';
+      for (const r of rs) eachPx(r, (x, y, u, v, w, h) => {
+        let t = dir === 'down' ? v / Math.max(1, h - 1) : dir === 'up' ? 1 - v / Math.max(1, h - 1) : dir === 'right' ? u / Math.max(1, w - 1) : 1 - u / Math.max(1, w - 1);
+        const i = band(hi + (lo - hi) * t, u, v);
+        P.set(x, y, R[Math.max(0, Math.min(R.length - 1, i))]);
+      });
+    },
+    // jitter existing pixels ±1 step along a ramp: breaks up flat fills
+    noise(m, rs, a, kv, P, rnd) {
+      const R = optRamp(m, a), amt = +(kv.amt ?? 0.35), step = +(kv.step ?? 1);
+      for (const r of rs) eachPx(r, (x, y) => { if (rnd() < amt) { const n = shiftRamp(R, P.get(x, y), rnd() < 0.5 ? -step : step, m); if (n) P.set(x, y, n); } });
+    },
+    // fake lighting from above-left, by face direction + height, ordered-dithered
+    shade(m, rs, a, kv, P) {
+      const R = optRamp(m, a), k = +(kv.k ?? 1);
+      const base = { up: 1, north: 0, west: 0, east: -1, south: -1, down: -2 };
+      for (const r of rs) eachPx(r, (x, y, u, v, w, h) => {
+        let s = base[r.face] * k;
+        if (r.face !== 'up' && r.face !== 'down' && h > 3) s += (0.5 - v / (h - 1)) * 1.6 * k;
+        const n = band(s, u, v);
+        if (n) { const c = shiftRamp(R, P.get(x, y), n, m); if (c) P.set(x, y, c); }
+      });
+    },
+    outline(m, rs, a, kv, P) {
+      const c = color(m, a[0]), sides = (kv.edges || 'all');
+      for (const r of rs) eachPx(r, (x, y, u, v, w, h) => {
+        if ((sides.includes('t') || sides === 'all') && v === 0 || (sides.includes('b') || sides === 'all') && v === h - 1 ||
+            (sides.includes('l') || sides === 'all') && u === 0 || (sides.includes('r') || sides === 'all') && u === w - 1) P.set(x, y, c);
+      });
+    },
+    // light top/left rim, dark bottom/right rim along a ramp
+    bevel(m, rs, a, kv, P) {
+      const R = optRamp(m, a), d = +(kv.w ?? 1);
+      for (const r of rs) eachPx(r, (x, y, u, v, w, h) => {
+        const hi = u < d || v < d, lo = u >= w - d || v >= h - d;
+        if (hi === lo) return;
+        const c = shiftRamp(R, P.get(x, y), hi ? 1 : -1, m); if (c) P.set(x, y, c);
+      });
+    },
+    // diagonal/straight wraps; uses atlas coords so bands continue across adjacent box-UV side faces
+    stripes(m, rs, a, kv, P) {
+      const c = color(m, a[0]), w = +(kv.w ?? 2), gap = +(kv.gap ?? 3), dir = kv.dir || 'diag', off = +(kv.off ?? 0);
+      for (const r of rs) eachPx(r, (x, y, u, v) => {
+        const t = dir === 'h' ? v : dir === 'v' ? x : dir === 'anti' ? x - y : x + y;
+        if ((((t + off) % (w + gap)) + (w + gap)) % (w + gap) < w) P.set(x, y, c);
+      });
+    },
+    speckle(m, rs, a, kv, P, rnd) {
+      const c = color(m, a[0]), dens = +(kv.d ?? 0.06);
+      for (const r of rs) eachPx(r, (x, y) => { if (P.get(x, y)[3] && rnd() < dens) P.set(x, y, c); });
+    },
+    // pixel-art cracks / veins (jade, stone, bark): short random walks
+    veins(m, rs, a, kv, P, rnd) {
+      const c = color(m, a[0]), n = +(kv.n ?? 3), len = +(kv.len ?? 8);
+      for (const r of rs) { const [x0, y0, w, h] = r.rect; for (let k = 0; k < n; k++) {
+        let u = Math.floor(rnd() * w), v = Math.floor(rnd() * h), du = rnd() < 0.5 ? 1 : -1;
+        for (let s = 0; s < len; s++) { P.set(x0 + u, y0 + v, c); if (rnd() < 0.55) v++; else u += du; if (u < 0 || u >= w || v >= h) break; }
+      } }
+    },
+    meander(m, rs, a, kv, P) { tile(m, rs, MEANDER, color(m, a[0]), kv, P); },
+    scales(m, rs, a, kv, P) { tile(m, rs, SCALES, color(m, a[0]), kv, P); },
+    // cabochon gem: dark rim, ramp body lit from top-left, 1px specular
+    gem(m, rs, a, kv, P) { // gem RAMP [x y w h] (sub-rect inside each face; default = whole face)
+      const R = ramp(m, a[0]), sub = a.length >= 5 ? a.slice(1, 5).map(Number) : null;
+      for (const r0 of rs) {
+        const r = sub ? { ...r0, rect: [r0.rect[0] + sub[0], r0.rect[1] + sub[1], sub[2], sub[3]] } : r0;
+        eachPx(r, (x, y, u, v, w, h) => {
+          const nx = (u + 0.5) / w * 2 - 1, ny = (v + 0.5) / h * 2 - 1, d = nx * nx + ny * ny;
+          if (d > 1.15) return;
+          const lit = (-nx - ny) * 0.5 + (1 - d) * 0.6;
+          const i = d > 0.8 ? 0 : Math.round(1 + (R.length - 3) * Math.max(0, Math.min(1, lit * 0.8 + 0.3)));
+          P.set(x, y, R[Math.min(R.length - 2, i)]);
+        });
+        const [x0, y0, w, h] = r.rect; if (w > 2 && h > 2) P.set(x0 + Math.floor(w * 0.3), y0 + Math.floor(h * 0.3), R[R.length - 1]);
+      }
+    },
+    rect(m, rs, a, kv, P) { const [x, y, w, h] = a.slice(0, 4).map(Number), c = color(m, a[4]); for (const r of rs) for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) if (x + u < r.rect[2] && y + v < r.rect[3]) P.set(r.rect[0] + x + u, r.rect[1] + y + v, c); },
+    px(m, rs, a, kv, P) {
+      const c = color(m, a[a.length - 1]);
+      for (const r of rs) for (const p of a.slice(0, -1)) { const [u, v] = p.split(',').map(Number); P.set(r.rect[0] + (u < 0 ? r.rect[2] + u : u), r.rect[1] + (v < 0 ? r.rect[3] + v : v), c); }
+    },
+    line(m, rs, a, kv, P) {
+      let [x0, y0, x1, y1] = a.slice(0, 4).map(Number); const c = color(m, a[4]);
+      for (const r of rs) { let x = x0, y = y0; const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let err = dx + dy;
+        for (;;) { P.set(r.rect[0] + x, r.rect[1] + y, c); if (x === x1 && y === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x += sx; } if (e2 <= dx) { err += dx; y += sy; } } }
+    },
+  };
+  function tile(m, rs, T, c, kv, P) {
+    const s = +(kv.s ?? 1), th = T.length, tw = T[0].length;
+    for (const r of rs) eachPx(r, (x, y, u, v) => { if (T[Math.floor(v / s) % th][Math.floor(u / s) % tw] === '1') P.set(x, y, c); });
+  }
+
+  // ---------- script ----------
+  function tokenize(line) {
+    const out = []; const re = /"([^"]*)"|(\S+)/g; let t;
+    while ((t = re.exec(line))) out.push(t[1] != null ? t[1] : t[2]);
+    return out;
+  }
+  function splitArgs(toks) {
+    const a = [], kv = {};
+    for (const t of toks) { const i = t.indexOf('='); if (i > 0 && !t.startsWith('#')) kv[t.slice(0, i)] = t.slice(i + 1); else a.push(t); }
+    return { a, kv };
+  }
+  const num = (s, what) => { const n = Number(s); if (!Number.isFinite(n)) throw new Error('expected number for ' + what + ', got "' + s + '"'); return n; };
+  const center = (e) => e.from.map((v, i) => (v + e.to[i]) / 2);
+
+  function addElement(m, name, from, to, kv) {
+    if (m.elements.some((e) => e.name === name)) throw new Error('element "' + name + '" exists (use del or a new name)');
+    for (let i = 0; i < 3; i++) if (to[i] < from[i]) [from[i], to[i]] = [to[i], from[i]];
+    const e = { name, from, to, group: kv.g || null, rot: null };
+    if (kv.r) {
+      const [axis, ang] = kv.r.split(':'); if (!'xyz'.includes(axis) || axis.length !== 1) throw new Error('r=axis:angle, e.g. r=z:45');
+      e.rot = { axis, angle: num(ang, 'angle'), origin: kv.o ? kv.o.split(',').map(Number) : center(e) };
+    }
+    if (kv.g && !m.groups[kv.g]) m.groups[kv.g] = { name: kv.g, origin: center(e) };
+    layoutElement(m, e);
+    m.elements.push(e);
+    return e;
+  }
+
+  // Runs a script against a model. Returns {ops:[{line, cmd, focus}], errors:[{line,msg}]}.
+  function run(m, src, opts = {}) {
+    const ops = [], errors = [];
+    const lines = String(src).split(/\r?\n/);
+    for (let li = 0; li < lines.length; li++) {
+      let raw = lines[li].replace(/(^|\s)\/\/.*$/, '').trim();
+      if (!raw || raw[0] === ';') continue;
+      raw = raw.replace(/\$(\w+)/g, (_, k) => (k in m.vars ? m.vars[k] : '$' + k));
+      const [cmd, ...rest] = tokenize(raw);
+      const { a, kv } = splitArgs(rest);
+      const lineNo = (opts.lineBase || 0) + li + 1;
+      try {
+        ops.push({ line: lineNo, cmd, focus: exec(m, cmd.toLowerCase(), a, kv) || null });
+      } catch (err) {
+        errors.push({ line: lineNo, msg: err.message });
+        if (opts.stopOnError) break;
+      }
+    }
+    return { ops, errors };
+  }
+
+  function exec(m, cmd, a, kv) {
+    switch (cmd) {
+      case 'name': m.name = a[0].replace(/[^\w-]/g, '_'); return;
+      case 'set': m.vars[a[0]] = a[1]; return;
+      case 'canvas': if (m.elements.length) throw new Error('canvas must come before elements'); resize(m, num(a[0], 'w'), num(a[1] ?? a[0], 'h')); return;
+      case 'density': if (m.elements.length) throw new Error('density must come before elements'); m.density = num(a[0], 'density'); return;
+      case 'palette': case 'pal': m.ramps[a[0]] = a.slice(1).map(hex); if (m.ramps[a[0]].length < 2) throw new Error('palette needs >=2 colours'); return;
+      case 'ramp': m.ramps[a[0]] = autoRamp(a[1], +(kv.n ?? a[2] ?? 6), +(kv.shift ?? 22)); return;
+      case 'layer': newLayer(m, a[0], kv.blend || 'normal', +(kv.a ?? 1)); return;
+      case 'el': case 'box': case 'plane': {
+        const v = a.slice(1, 7).map((s, i) => num(s, 'coord ' + (i + 1)));
+        if (v.length < 6) throw new Error(cmd + ' NAME x1 y1 z1 x2 y2 z2');
+        const e = addElement(m, a[0], v.slice(0, 3), v.slice(3, 6), kv);
+        return { kind: '3d', p: center(e), el: e.name };
+      }
+      case 'copy': case 'mirror': {
+        const [src, dst] = a; const e0 = findElements(m, src)[0];
+        if (m.elements.some((e) => e.name === dst)) throw new Error('element "' + dst + '" exists');
+        const e = JSON.parse(JSON.stringify(e0)); e.name = dst;
+        if (cmd === 'copy') { const d = a.slice(2, 5).map(Number); for (let i = 0; i < 3; i++) { e.from[i] += d[i] || 0; e.to[i] += d[i] || 0; if (e.rot) e.rot.origin[i] += d[i] || 0; } }
+        else { const ax = 'xyz'.indexOf(kv.axis || 'x'), c = +(kv.c ?? 8); [e.from[ax], e.to[ax]] = [2 * c - e0.to[ax], 2 * c - e0.from[ax]]; if (e.rot) { e.rot.origin[ax] = 2 * c - e.rot.origin[ax]; if (e.rot.axis !== 'xyz'[ax]) e.rot.angle = -e.rot.angle; } }
+        if (kv.g) e.group = kv.g;
+        if (kv.uv === 'new') layoutElement(m, e); // otherwise shares texture with source
+        m.elements.push(e); return { kind: '3d', p: center(e), el: e.name };
+      }
+      case 'move': { const d = a.slice(1, 4).map(Number); for (const e of findElements(m, a[0])) for (let i = 0; i < 3; i++) { e.from[i] += d[i]; e.to[i] += d[i]; if (e.rot) e.rot.origin[i] += d[i]; } return; }
+      case 'rot': { const [axis, ang] = a[1].split(':'); for (const e of findElements(m, a[0])) e.rot = { axis, angle: num(ang, 'angle'), origin: kv.o ? kv.o.split(',').map(Number) : center(e) }; return; }
+      case 'del': { const hit = new Set(findElements(m, a[0])); m.elements = m.elements.filter((e) => !hit.has(e)); return; }
+      case 'hide': for (const r of regions(m, a[0])) r.el.hidden = Object.assign(r.el.hidden || {}, { [r.face]: true }); return;
+      default: {
+        const op = PAINT[cmd];
+        if (!op) throw new Error('unknown command "' + cmd + '"');
+        if (!a.length) throw new Error(cmd + ' needs a target (element name, name.face or #x,y,w,h)');
+        const rs = regions(m, a[0]);
+        const P = ctx(m, kv.a != null ? +kv.a : 1);
+        op(m, rs, a.slice(1), kv, P, rng(+(kv.seed ?? hashStr(a[0] + cmd))));
+        const r = rs[0];
+        return r && { kind: 'uv', x: r.rect[0] + r.rect[2] / 2, y: r.rect[1] + r.rect[3] / 2, rect: r.rect, el: r.el && r.el.name, face: r.face };
+      }
+    }
+  }
+  function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+
+  // ---------- compositing ----------
+  function composite(m) {
+    const out = new Uint8ClampedArray(m.tex.w * m.tex.h * 4);
+    for (const L of m.layers) {
+      const p = L.px;
+      for (let i = 0; i < out.length; i += 4) {
+        const a = (p[i + 3] / 255) * L.opacity; if (!a) continue;
+        for (let j = 0; j < 3; j++) {
+          const s = p[i + j], d = out[i + j];
+          const b = L.blend === 'multiply' ? (s * d) / 255 : L.blend === 'add' ? Math.min(255, s + d) : L.blend === 'screen' ? 255 - ((255 - s) * (255 - d)) / 255 : s;
+          out[i + j] = out[i + 3] ? d + (b - d) * a : s;
+        }
+        out[i + 3] = L.blend === 'normal' ? Math.max(out[i + 3], a * 255) : out[i + 3];
+      }
+    }
+    return out;
+  }
+
+  // ---------- geometry for render ----------
+  function rotPoint(p, rot) {
+    if (!rot || !rot.angle) return p;
+    const t = (rot.angle * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t), o = rot.origin;
+    const [x, y, z] = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+    const r = rot.axis === 'x' ? [x, y * c - z * s, y * s + z * c] : rot.axis === 'y' ? [x * c + z * s, y, -x * s + z * c] : [x * c - y * s, x * s + y * c, z];
+    return [r[0] + o[0], r[1] + o[1], r[2] + o[2]];
+  }
+  // corners in texture order: top-left, top-right, bottom-right, bottom-left (Minecraft face orientation)
+  function faceCorners(e, f) {
+    const [x0, y0, z0] = e.from, [x1, y1, z1] = e.to;
+    const q = {
+      north: [[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]],
+      south: [[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]],
+      east: [[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]],
+      west: [[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]],
+      up: [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]],
+      down: [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]],
+    }[f];
+    return q.map((p) => rotPoint(p, e.rot));
+  }
+  function bounds(m) {
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (const e of m.elements) for (const f of FACES) for (const p of faceCorners(e, f)) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
+    if (!m.elements.length) return { lo: [0, 0, 0], hi: [16, 16, 16] };
+    return { lo, hi };
+  }
+
+  // Software z-buffered renderer. Returns {px, w, h, project(p)->[sx,sy]}.
+  function render(m, o = {}) {
+    const W = o.w || 512, H = o.h || 512, yaw = ((o.yaw ?? 35) * Math.PI) / 180, pitch = ((o.pitch ?? 25) * Math.PI) / 180;
+    const tex = o.tex || composite(m), TW = m.tex.w;
+    const px = new Uint8ClampedArray(W * H * 4), zb = new Float32Array(W * H).fill(-1e9);
+    if (o.bg) for (let i = 0; i < px.length; i += 4) { px[i] = o.bg[0]; px[i + 1] = o.bg[1]; px[i + 2] = o.bg[2]; px[i + 3] = 255; }
+    const { lo, hi } = bounds(m), c = lo.map((v, i) => (v + hi[i]) / 2);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cam = (p) => { const x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2]; const x1 = x * cy - z * sy, z1 = x * sy + z * cy; return [x1, y * cp - z1 * sp, y * sp + z1 * cp]; };
+    // fit the projected bounding box of this view, not the 3D diagonal: tall thin weapons fill the frame
+    let ext = [1e-3, 1e-3];
+    for (const e of m.elements) for (const f of FACES) for (const p of faceCorners(e, f)) { const q = cam(p); ext = [Math.max(ext[0], Math.abs(q[0])), Math.max(ext[1], Math.abs(q[1]))]; }
+    if (!m.elements.length) ext = [8, 8];
+    const sc = Math.min((W * 0.45) / ext[0], (H * 0.45) / ext[1]) * (o.zoom || 1);
+    const project = (p) => { const q = cam(p); return [W / 2 + q[0] * sc + (o.panX || 0), H / 2 - q[1] * sc + (o.panY || 0), q[2]]; };
+    const light = [-0.45, 0.8, -0.4];
+    for (const e of m.elements) for (const f of FACES) {
+      const uv = e.uv[f]; if (!uv || (e.hidden && e.hidden[f])) continue;
+      const P = faceCorners(e, f).map(project);
+      const n = rotPoint(NORMAL[f], e.rot && { ...e.rot, origin: [0, 0, 0] });
+      const shade = 0.72 + 0.28 * Math.max(0, n[0] * light[0] + n[1] * light[1] + n[2] * light[2]);
+      const T = [[uv[0], uv[1]], [uv[0] + uv[2], uv[1]], [uv[0] + uv[2], uv[1] + uv[3]], [uv[0], uv[1] + uv[3]]];
+      const flat = f === 'north' || f === 'south' ? e.to[2] === e.from[2] : f === 'east' || f === 'west' ? e.to[0] === e.from[0] : e.to[1] === e.from[1];
+      tri(P[0], P[1], P[2], T[0], T[1], T[2]); tri(P[0], P[2], P[3], T[0], T[2], T[3]);
+      function tri(a, b, d, ta, tb, td) {
+        const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+        if (area <= 0 && !flat) return; if (Math.abs(area) < 1e-6) return; // back-face cull (planes are two-sided)
+        const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], d[0]))), x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], d[0])));
+        const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], d[1]))), y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], d[1])));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const X = x + 0.5, Y = y + 0.5;
+          const w0 = ((b[0] - X) * (d[1] - Y) - (b[1] - Y) * (d[0] - X)) / area, w1 = ((d[0] - X) * (a[1] - Y) - (d[1] - Y) * (a[0] - X)) / area, w2 = 1 - w0 - w1;
+          if (w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4) continue;
+          const z = w0 * a[2] + w1 * b[2] + w2 * d[2], zi = y * W + x;
+          if (z <= zb[zi]) continue; // larger z = closer to the viewer
+          const u = Math.min(uv[0] + uv[2] - 1, Math.floor(w0 * ta[0] + w1 * tb[0] + w2 * td[0])), v = Math.min(uv[1] + uv[3] - 1, Math.floor(w0 * ta[1] + w1 * tb[1] + w2 * td[1]));
+          const ti = (v * TW + u) * 4; if (tex[ti + 3] < 128) continue;
+          zb[zi] = z;
+          const pi = zi * 4; px[pi] = tex[ti] * shade; px[pi + 1] = tex[ti + 1] * shade; px[pi + 2] = tex[ti + 2] * shade; px[pi + 3] = 255;
+        }
+      }
+    }
+    return { px, w: W, h: H, project };
+  }
+
+  // ---------- export ----------
+  const DISPLAY = {
+    handheld: { thirdperson_righthand: { rotation: [0, -90, 55], translation: [0, 4, 0.5], scale: [0.85, 0.85, 0.85] },
+      thirdperson_lefthand: { rotation: [0, 90, -55], translation: [0, 4, 0.5], scale: [0.85, 0.85, 0.85] },
+      firstperson_righthand: { rotation: [0, -90, 25], translation: [1.13, 3.2, 1.13], scale: [0.68, 0.68, 0.68] },
+      firstperson_lefthand: { rotation: [0, 90, -25], translation: [1.13, 3.2, 1.13], scale: [0.68, 0.68, 0.68] },
+      gui: { rotation: [0, 0, -45], scale: [0.5, 0.5, 0.5] }, ground: { translation: [0, 2, 0], scale: [0.5, 0.5, 0.5] } },
+  };
+  function javaModel(m, o = {}) {
+    const W = m.tex.w, H = m.tex.h, ns = o.texture || 'modelkit:item/' + m.name;
+    const warn = [];
+    const elements = m.elements.map((e) => {
+      const el = { name: e.name, from: e.from, to: e.to, faces: {} };
+      if (e.rot && e.rot.angle) {
+        if (![-45, -22.5, 0, 22.5, 45].includes(e.rot.angle)) warn.push(e.name + ': Java only allows ±22.5/45° (Blockbench export keeps it)');
+        el.rotation = { angle: e.rot.angle, axis: e.rot.axis, origin: e.rot.origin };
+      }
+      for (const f of FACES) { const u = e.uv[f]; if (!u || (e.hidden && e.hidden[f])) continue;
+        el.faces[f] = { uv: [u[0] * 16 / W, u[1] * 16 / H, (u[0] + u[2]) * 16 / W, (u[1] + u[3]) * 16 / H].map((v) => +v.toFixed(4)), texture: '#0' }; }
+      if ([...e.from, ...e.to].some((v) => v < -16 || v > 32)) warn.push(e.name + ': outside Java’s -16..32 range');
+      return el;
+    });
+    return { json: { credits: 'Made with ModelKit', texture_size: [W, H], textures: { 0: ns, particle: ns }, elements, display: DISPLAY[o.display || 'handheld'] }, warnings: warn };
+  }
+  function uuid(seed) { const r = rng(hashStr(seed)); return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => { const v = Math.floor(r() * 16); return (ch === 'x' ? v : (v & 3) | 8).toString(16); }); }
+  function bbmodel(m, pngDataUrl) {
+    const elements = m.elements.map((e) => {
+      const rotation = [0, 0, 0]; if (e.rot) rotation['xyz'.indexOf(e.rot.axis)] = e.rot.angle;
+      const faces = {};
+      for (const f of FACES) { const u = e.uv[f]; faces[f] = u && !(e.hidden && e.hidden[f]) ? { uv: [u[0], u[1], u[0] + u[2], u[1] + u[3]], texture: 0 } : { uv: [0, 0, 0, 0], texture: null }; }
+      return { name: e.name, type: 'cube', box_uv: false, rescale: false, from: e.from, to: e.to, origin: e.rot ? e.rot.origin : e.from, rotation, faces, uuid: uuid(m.name + e.name) };
+    });
+    const outliner = []; const groups = {};
+    m.elements.forEach((e, i) => {
+      if (!e.group) return outliner.push(elements[i].uuid);
+      if (!groups[e.group]) { groups[e.group] = { name: e.group, origin: m.groups[e.group].origin, uuid: uuid(m.name + '/g/' + e.group), export: true, isOpen: true, children: [] }; outliner.push(groups[e.group]); }
+      groups[e.group].children.push(elements[i].uuid);
+    });
+    return { meta: { format_version: '4.5', model_format: 'java_block', box_uv: false }, name: m.name, resolution: { width: m.tex.w, height: m.tex.h },
+      elements, outliner, textures: [{ name: m.name + '.png', id: '0', width: m.tex.w, height: m.tex.h, uv_width: m.tex.w, uv_height: m.tex.h, source: pngDataUrl, uuid: uuid(m.name + '/tex') }],
+      display: DISPLAY.handheld };
+  }
+
+  // Compact text summary for agents (cheap to read).
+  function summary(m) {
+    const f = (v) => v.map((n) => +n.toFixed(2)).join(' ');
+    const lines = [`model ${m.name} tex ${m.tex.w}x${m.tex.h} density ${m.density} layers ${m.layers.map((l) => l.name + (l === m.layer ? '*' : '')).join(',') || '-'}`,
+      'ramps ' + (Object.entries(m.ramps).map(([k, r]) => k + '[' + r.length + ']').join(' ') || '-')];
+    for (const e of m.elements) lines.push(`${e.name}${e.group ? ' g=' + e.group : ''} ${f(e.from)} -> ${f(e.to)}${e.rot ? ` r=${e.rot.axis}:${e.rot.angle}` : ''} faces ${Object.entries(e.uv).map(([k, u]) => k[0] + ':' + u[2] + 'x' + u[3]).join(' ')}`);
+    return lines.join('\n');
+  }
+
+  return { createModel, run, composite, render, javaModel, bbmodel, summary, autoRamp, toHex, FACES, PAINT_OPS: Object.keys(PAINT) };
+});
