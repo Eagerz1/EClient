@@ -110,3 +110,14 @@ test('scatter makes grouped fragments within the radius', () => {
   assert.strictEqual(f.length, 10);
   for (const e of f) assert.ok(Math.hypot((e.from[0] + e.to[0]) / 2 - 8, (e.from[1] + e.to[1]) / 2 - 8) <= 4.01);
 });
+
+test('presets, one-line macros and cut', () => {
+  const { m, r } = run('density 1\npreset gold ruby\ndef stud = el s_%1 %1 0 0 %2 1 1 | fill s_%1 gold.3\nuse stud 0 1\nuse stud 2.5 3\nfill s_2.5.up #fff\nuse missing\nel p 0 0 8 8 8 8\nfill p ruby.3\ncut p.north shape=point');
+  assert.deepStrictEqual(r.errors.map((e) => e.line), [7]);
+  assert.deepStrictEqual(m.elements.map((e) => e.name), ['s_0', 's_2.5', 'p']);
+  assert.strictEqual(m.ramps.gold.length, 7);
+  const px = MK.composite(m), u = m.elements[2].uv.north, a = (x, y) => px[((u[1] + y) * m.tex.w + u[0] + x) * 4 + 3];
+  assert.strictEqual(a(0, 0), 0);   // tip corner removed
+  assert.strictEqual(a(3, 0), 255); // tip centre kept
+  assert.strictEqual(a(0, 7), 255); // base kept
+});

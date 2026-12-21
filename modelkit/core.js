@@ -57,6 +57,30 @@
     return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
 
+  // Curated hue-shifted palettes, dark -> light. `preset gold steel ruby` (or `preset gold as=trim`).
+  const PRESETS = {
+    gold: '#2a0f06 #5c2208 #9a4a0c #d1820f #f2b524 #ffe27a #fff6c8',
+    steel: '#0e1220 #1f2638 #39435c #5c6a86 #8b9bb6 #c4d0e2 #f2f6ff',
+    silver: '#1a1c26 #3a3e52 #6a7088 #a0a8bc #d2d8e6 #f6f9ff',
+    iron: '#100f14 #24222c #3c3946 #5a5666 #827d8e #b0abba',
+    bronze: '#1c0a06 #3e1a0c #6e3412 #a35a1c #d18c2e #f0c060 #fff0b8',
+    copper: '#200806 #4a1608 #84300e #bc5418 #e88a3a #ffc080',
+    jade: '#04221c #0b4436 #127056 #22a079 #5cd3a3 #b9f5d6',
+    emerald: '#021a0e #06401e #0e7032 #1ea84a #5ee07a #c4ffc8',
+    ruby: '#22020a #55061a #921230 #d0304a #ff7a7a #ffe0e0',
+    sapphire: '#040a2a #0a1c5e #1438a0 #2a66d8 #6aa4ff #d0e6ff',
+    amethyst: '#1a0624 #3a0e4e #64208a #9a40c4 #d07af0 #f6d0ff',
+    ice: '#06303c #0f6f86 #2fb8d0 #8ff0f5 #e8ffff',
+    flame: '#3a0602 #7a1404 #c43208 #f26a10 #ffae2a #ffe680 #fffbe0',
+    void: '#05030c #120a24 #24123e #3e1e62 #6a34a0 #a466e0',
+    obsidian: '#040308 #0e0a18 #1c1430 #2e2248 #483a6a',
+    bone: '#2a2014 #54442c #8a7656 #bca88a #e4d8c0 #fff8ea',
+    leather: '#1a0508 #360a10 #5c1418 #85241f #ab3f2c #d06a48',
+    wood: '#140a06 #2e170c #4e2a16 #74421f #9c6230 #c48a4c',
+    cloth_red: '#2a0206 #5a0610 #941420 #cc2a2e #f05a4a',
+    shadow: '#020204 #0a0a12 #161624 #262638',
+  };
+
   // ---------- model ----------
   function createModel() {
     return { tex: { w: 64, h: 64 }, density: 2, layers: [], layer: null, ramps: {}, elements: [], groups: {},
@@ -120,8 +144,10 @@
         continue;
       }
       const dot = part.lastIndexOf('.');
-      const name = dot > 0 ? part.slice(0, dot) : part;
-      const fs = dot > 0 ? part.slice(dot + 1) : 'all';
+      // "name.face" only when the suffix is made of face words; names may contain dots (stud_4.5)
+      const isFace = dot > 0 && part.slice(dot + 1).split('+').every((f) => f === 'all' || f === 'sides' || f === 'ends' || FACES.includes(f));
+      const name = isFace ? part.slice(0, dot) : part;
+      const fs = isFace ? part.slice(dot + 1) : 'all';
       const faces = [...new Set(fs.split('+').flatMap((f) => (f === 'all' ? FACES : f === 'sides' ? SIDES : f === 'ends' ? ['up', 'down'] : [f])))];
       for (const f of faces) if (!FACES.includes(f)) throw new Error('unknown face ' + f);
       for (const e of findElements(m, name)) for (const f of faces) if (e.uv[f]) out.push({ rect: e.uv[f], face: f, el: e });
@@ -261,6 +287,25 @@
       const c = color(m, a[a.length - 1]);
       for (const r of rs) for (const p of a.slice(0, -1)) { const [u, v] = p.split(',').map(Number); P.set(r.rect[0] + (u < 0 ? r.rect[2] + u : u), r.rect[1] + (v < 0 ? r.rect[3] + v : v), c); }
     },
+    // cut T shape=point|taper|round|corners [dir=up|down|left|right] [top=0.2] [r=2]
+    // Clears pixels (all layers) outside the shape: smooth pixel silhouettes on planes. Run it last on that face.
+    cut(m, rs, a, kv) {
+      const shape = kv.shape || a[0] || 'point', dir = kv.dir || 'up', top = +(kv.top ?? 0.2), rad = +(kv.r ?? 2);
+      for (const r of rs) eachPx(r, (x, y, u, v, W, H) => {
+        // along: 0 at the narrow end -> 1 at the base; across: distance from the centre line in [0,1]
+        const vert = dir === 'up' || dir === 'down', L = vert ? H : W, C = vert ? W : H;
+        const p = vert ? v : u, q = vert ? u : v;
+        const along = (dir === 'up' || dir === 'left' ? p + 0.5 : L - p - 0.5) / L;
+        const across = Math.abs(q + 0.5 - C / 2) / (C / 2);
+        let keep = true;
+        if (shape === 'point') keep = across <= along + 0.5 / C;
+        else if (shape === 'taper') keep = across <= top + (1 - top) * along + 0.5 / C;
+        else if (shape === 'round') { const nx = (u + 0.5) / W * 2 - 1, ny = (v + 0.5) / H * 2 - 1; keep = nx * nx + ny * ny <= 1.02; }
+        else if (shape === 'corners') { const cx = Math.min(u, W - 1 - u), cy = Math.min(v, H - 1 - v); keep = !(cx < rad && cy < rad && (rad - cx - 0.5) ** 2 + (rad - cy - 0.5) ** 2 > rad * rad); }
+        else throw new Error('cut shape must be point, taper, round or corners');
+        if (!keep) for (const Ly of m.layers) Ly.px[(y * m.tex.w + x) * 4 + 3] = 0;
+      });
+    },
     line(m, rs, a, kv, P) {
       let [x0, y0, x1, y1] = a.slice(0, 4).map(Number); const c = color(m, a[4]);
       for (const r of rs) { let x = x0, y = y0; const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let err = dx + dy;
@@ -344,6 +389,20 @@
     for (let li = 0; li < lines.length; li++) {
       let raw = lines[li].replace(/(^|\s)\/\/.*$/, '').trim();
       if (!raw || raw[0] === ';') continue;
+      const lineNo0 = (opts.lineBase || 0) + li + 1;
+      const dm = /^def\s+([\w-]+)\s*=\s*(.+)$/i.exec(raw);
+      if (dm) { (m.macros || (m.macros = {}))[dm[1]] = dm[2].split('|').map((x) => x.trim()).filter(Boolean); ops.push({ line: lineNo0, cmd: 'def', focus: null }); continue; }
+      const um = /^use\s+([\w-]+)(.*)$/i.exec(raw);
+      if (um) {
+        const body = m.macros && m.macros[um[1]];
+        if (!body) { errors.push({ line: lineNo0, msg: 'unknown macro "' + um[1] + '" (define with: def NAME = line | line)' }); continue; }
+        if ((opts.depth || 0) > 8) { errors.push({ line: lineNo0, msg: 'macro nesting too deep' }); continue; }
+        const args = tokenize(um[2]);
+        const sub = run(m, body.map((l) => l.replace(/%(\d)/g, (_, i) => args[+i - 1] ?? '')).join('\n'), { depth: (opts.depth || 0) + 1 });
+        for (const e of sub.errors) errors.push({ line: lineNo0, msg: `in ${um[1]}: ${e.msg}` });
+        ops.push({ line: lineNo0, cmd: 'use', focus: sub.ops.length ? sub.ops[sub.ops.length - 1].focus : null });
+        continue;
+      }
       raw = raw.replace(/\$(\w+)/g, (_, k) => (k in m.vars ? m.vars[k] : '$' + k));
       const [cmd, ...rest] = tokenize(raw);
       const { a, kv } = splitArgs(rest);
@@ -365,6 +424,11 @@
       case 'canvas': if (m.elements.length) throw new Error('canvas must come before elements'); resize(m, num(a[0], 'w'), num(a[1] ?? a[0], 'h')); return;
       case 'density': if (m.elements.length) throw new Error('density must come before elements'); m.density = num(a[0], 'density'); return;
       case 'palette': case 'pal': m.ramps[a[0]] = a.slice(1).map(hex); if (m.ramps[a[0]].length < 2) throw new Error('palette needs >=2 colours'); return;
+      case 'preset': {
+        if (!a.length) throw new Error('preset NAME [NAME...] (' + Object.keys(PRESETS).join(' ') + ')');
+        for (const n of a) { if (!PRESETS[n]) throw new Error('unknown preset "' + n + '"; have: ' + Object.keys(PRESETS).join(' ')); m.ramps[a.length === 1 && kv.as ? kv.as : n] = PRESETS[n].split(' ').map(hex); }
+        return;
+      }
       case 'ramp': m.ramps[a[0]] = autoRamp(a[1], +(kv.n ?? a[2] ?? 6), +(kv.shift ?? 22)); return;
       case 'layer': newLayer(m, a[0], kv.blend || 'normal', +(kv.a ?? 1)); return;
       case 'el': case 'box': case 'plane': {
@@ -527,11 +591,10 @@
       const n = rotPoint(NORMAL[f], e.rot && { ...e.rot, origin: [0, 0, 0] });
       const shade = 0.72 + 0.28 * Math.max(0, n[0] * light[0] + n[1] * light[1] + n[2] * light[2]);
       const T = [[uv[0], uv[1]], [uv[0] + uv[2], uv[1]], [uv[0] + uv[2], uv[1] + uv[3]], [uv[0], uv[1] + uv[3]]];
-      const flat = f === 'north' || f === 'south' ? e.to[2] === e.from[2] : f === 'east' || f === 'west' ? e.to[0] === e.from[0] : e.to[1] === e.from[1];
       tri(P[0], P[1], P[2], T[0], T[1], T[2]); tri(P[0], P[2], P[3], T[0], T[2], T[3]);
       function tri(a, b, d, ta, tb, td) {
         const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-        if (area <= 0 && !flat) return; if (Math.abs(area) < 1e-6) return; // back-face cull (planes are two-sided)
+        if (area <= 0) return; // back-face cull; a plane's two faces point opposite ways, so each side shows exactly one if (Math.abs(area) < 1e-6) return; // back-face cull (planes are two-sided)
         const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], d[0]))), x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], d[0])));
         const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], d[1]))), y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], d[1])));
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {

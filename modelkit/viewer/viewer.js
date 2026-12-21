@@ -21,11 +21,23 @@
       tex.width = model.tex.w; tex.height = model.tex.h;
       tex.style.width = model.tex.w * texScale + 'px'; tex.style.height = model.tex.h * texScale + 'px';
       tctx.putImageData(new ImageData(comp, model.tex.w, model.tex.h), 0, 0);
+      lintAt = performance.now() + 400;
       $('#texinfo').textContent = `Texture ${model.tex.w}×${model.tex.h} · ${model.elements.length} elements · ${model.layers.length} layers`;
     }
     pump();
+    if (lintAt && performance.now() > lintAt && !queue.length) { lintAt = 0; runLint(); }
     requestAnimationFrame(frame);
   }
+
+  // ---- lint (debounced, only when idle) ----
+  let lintAt = 0;
+  function runLint() {
+    const issues = model.elements.length ? ModelKit.lint(model) : [];
+    const b = $('#lintbtn'); b.textContent = 'Lint: ' + (issues.length || 'clean'); b.style.borderColor = issues.length ? '#f5a623' : '';
+    const box = $('#lint'); box.innerHTML = '';
+    for (const t of issues.length ? issues : ['clean']) { const d = document.createElement('div'); d.textContent = t; if (!issues.length) d.className = 'ok'; box.append(d); }
+  }
+  $('#lintbtn').onclick = () => { $('#lint').hidden = !$('#lint').hidden; };
 
   // ---- op queue: global order (deterministic), per-agent cursors ----
   let busyUntil = 0;

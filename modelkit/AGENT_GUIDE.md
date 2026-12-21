@@ -17,6 +17,7 @@ Units are Minecraft pixels (one block = 16). Java item models must stay within -
 | `name my_item` | Output file name |
 | `density 4` | Texels per unit. Use 2 for blocks and 4 for detailed weapons/items. The texture grows automatically. |
 | `palette gold #2a0f06 #5c2208 … #fff6c8` | Named ramp, dark → light, 4–8 colours. Use with `gold.0` … `gold.N`. |
+| `preset gold steel ruby` | Load tested palettes: gold steel silver iron bronze copper jade emerald ruby sapphire amethyst ice flame void obsidian bone leather wood cloth_red shadow. `preset gold as=trim` renames one. Prefer these to inventing colours. |
 | `ramp jade #22a079 n=6 shift=22` | Auto-generated hue-shifted ramp from one mid colour |
 
 ### Geometry
@@ -32,6 +33,10 @@ Units are Minecraft pixels (one block = 16). Java item models must stay within -
 
 Shapes are painted by their group name (`fill blade steel.3` paints every segment). Arc segments use any angle, so the Java `.json` warns about them; the `.bbmodel` keeps them exactly.
 Each element automatically gets its own box-UV block on the texture, so you never deal with UV maths.
+
+### Macros (shorter scripts)
+`def stud = el stud_%1 %1 9 7 %2 10 9 | fill stud_%1 gold.4 | edgelight stud_%1` defines a macro on one line, with parts separated by `|`.
+`use stud 4 5` then runs it with `%1`, `%2` … replaced. Use macros for anything repeated with different positions: studs, gems, spikes, teeth.
 
 ### Texture ops: `op TARGET args`
 TARGET is `name` (all faces), `name.north`, `name.sides`, `name.ends` (up+down), `name.sides+up`, a list `a,b.up,c*`,
@@ -65,7 +70,7 @@ Every op accepts `a=0.5` (opacity) and `seed=N`. `layer NAME blend=normal|multip
 3. **Separate parts with value.** Use dark outlines where parts meet, a light top rim and a dark underside. Squint test: the silhouette and the parts must read in the 4-angle sheet.
 4. **Add a focal detail and a motif:** gems, eyes, engraved patterns (`meander`), wraps (`stripes`), cloth tassels. Avoid evenly distributed noise everywhere.
 5. **Match density to the subject.** Use `density 4` for hand-held weapons. Don't mix texel sizes within one model.
-6. **Silhouette first.** Use `taper` for points and spikes and `arc` for curves, never a single plain box for a blade. Layer parts at different depths. Use planes for cloth, fins and ribbons. Use 8–12 segments for smooth shapes.
+6. **Silhouette first.** For flat blades, use a `plane` plus `cut shape=point` or `taper` (smooth). For thick parts use `taper` for points and spikes and `arc` for curves, never a single plain box for a blade. Layer parts at different depths. Use planes for cloth, fins and ribbons. Use 8–12 segments for smooth shapes.
 7. Reuse geometry with `copy` and `mirror`, so the texture is painted once and stays consistent and cheap.
 8. Run `modelkit_lint` (or `GET /lint`) and fix everything it lists.
 9. Check `modelkit_view` after each major pass and fix what reads poorly. Don't stop at the first version.

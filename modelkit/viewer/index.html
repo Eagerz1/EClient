@@ -23,6 +23,8 @@
   #texwrap { position:absolute; inset:30px 10px 10px; overflow:auto; }
   #tex { border:1px solid var(--line); background:repeating-conic-gradient(#2a2d33 0 25%, #23262b 0 50%) 0 0/16px 16px; }
   #hl { position:absolute; border:1px solid #fff; pointer-events:none; display:none; }
+  #lint { position:absolute; left:10px; right:10px; bottom:10px; max-height:45%; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:6px 10px; font:12px/1.6 ui-monospace, monospace; z-index:2; }
+  #lint div.ok { color:#30a46c; } #lint div { color:#f5a623; }
   footer { border-top:1px solid var(--line); background:var(--panel); overflow:auto; font:12px/1.5 ui-monospace, monospace; padding:6px 12px; }
   footer div { white-space:pre; } footer .err { color:#e5484d; }
   .cursor { position:fixed; left:0; top:0; pointer-events:none; z-index:10; transition:transform var(--t,120ms) cubic-bezier(.3,.7,.3,1); will-change:transform; }
@@ -38,6 +40,7 @@
   <b>ModelKit</b>
   <div id="agents"></div>
   <select id="speed" title="Replay speed"><option value="1">1x</option><option value="3" selected>3x</option><option value="10">10x</option><option value="999">Instant</option></select>
+  <button id="lintbtn" title="Quality check">Lint: -</button>
   <button id="cur">Cursors: on</button>
   <button data-dl="export.bbmodel">.bbmodel</button>
   <button data-dl="export.json">Java .json</button>
@@ -45,7 +48,7 @@
 </header>
 <main>
   <div class="pane"><h2>Model · drag to orbit, wheel to zoom</h2><canvas id="view"></canvas></div>
-  <div class="pane"><h2 id="texinfo">Texture</h2><div id="texwrap"><canvas id="tex"></canvas><div id="hl"></div></div></div>
+  <div class="pane"><h2 id="texinfo">Texture</h2><div id="texwrap"><canvas id="tex"></canvas><div id="hl"></div></div><div id="lint" hidden></div></div>
 </main>
 <footer id="log"></footer>
 <script src="core.js"></script>
