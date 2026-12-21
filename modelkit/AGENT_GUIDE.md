@@ -32,7 +32,7 @@ Units are Minecraft pixels (one block = 16). Java item models must stay within -
 | line | meaning |
 |---|---|
 | `el NAME x1 y1 z1 x2 y2 z2 [g=group] [r=z:22.5] [o=x,y,z]` | Cuboid. `r` = axis:angle, `o` = pivot (default centre). A zero thickness gives a two-sided plane. |
-| `taper NAME x1 y1 z1 x2 y2 z2 [n=4] [end=0.25] [start=1] [bend=0] [axis=y] [bendaxis=x] [scale=width\|both]` | Narrows in `n` steps (width only by default, so blades keep their thickness; `scale=both` for spikes and horns) toward the far end of `axis` (blade points, horns, spikes). `bend` shifts the tip sideways along a curve. Makes `NAME_1..n` in group `NAME`. |
+| `taper NAME x1 y1 z1 x2 y2 z2 [n=4] [end=0.25] [start=1] [bend=0] [axis=y] [bendaxis=x] [scale=width\|both]` | Narrows in `n` steps (width only by default, so blades keep their thickness; `scale=both` for spikes and horns; `flip=1` narrows toward the low end instead, for downward or leftward points) toward the far end of `axis` (blade points, horns, spikes). `bend` shifts the tip sideways along a curve. Makes `NAME_1..n` in group `NAME`. |
 | `arc NAME cx cy cz radius a0 a1 [n=6] [w=1] [w2=w] [t=0.5]` | Curved chain in the XY plane. Add `snap=1` to round angles to Java's 22.5° steps. angles in degrees (0 = +x, 90 = +y), `w`→`w2` = width from start to end, `t` = depth. Use it for scythes, hooks, crescents and curved guards. Makes `NAME_1..n` in group `NAME`. |
 | `scatter NAME cx cy cz radius count [size=0.5] [seed=1] [spread=xy\|xyz]` | Floating fragments around a point (embers, shards, petals, sparks). Paint them with `fill NAME`. |
 | `copy SRC NEW dx dy dz` | Duplicate. It **shares SRC's texture** (free detail). Add `uv=new` to give it its own texture. |

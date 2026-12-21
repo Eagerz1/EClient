@@ -437,7 +437,7 @@
         const e = addElement(m, a[0], v.slice(0, 3), v.slice(3, 6), kv);
         return { kind: '3d', p: center(e), el: e.name };
       }
-      // taper NAME x1 y1 z1 x2 y2 z2 [axis=y] [n=4] [start=1] [end=0.25] [bend=0] [bendaxis=x] [scale=width|both]
+      // taper NAME x1 y1 z1 x2 y2 z2 [axis=y] [n=4] [start=1] [end=0.25] [bend=0] [bendaxis=x] [scale=width|both] [flip=1]
       // Stepped narrowing along `axis`; segments NAME_1..n in group NAME. bend shifts the tip sideways (curves with ^2).
       case 'taper': {
         const v = a.slice(1, 7).map((s, i) => num(s, 'coord ' + (i + 1)));
@@ -453,7 +453,7 @@
         const thin = size[cross[0]] <= size[cross[1]] ? cross[0] : cross[1];
         let last;
         for (let k = 0; k < n; k++) {
-          const t = n === 1 ? 0 : k / (n - 1), sc = s0 + (s1 - s0) * t, off = bend * t * t;
+          const t0 = n === 1 ? 0 : k / (n - 1), t = kv.flip ? 1 - t0 : t0, sc = s0 + (s1 - s0) * t, off = bend * t * t;
           const f = [0, 0, 0], to = [0, 0, 0];
           f[ax] = lo[ax] + (size[ax] * k) / n; to[ax] = lo[ax] + (size[ax] * (k + 1)) / n;
           for (const c of cross) { const h = (size[c] * (c === thin && kv.scale !== 'both' ? 1 : sc)) / 2; f[c] = mid[c] - h; to[c] = mid[c] + h; }
