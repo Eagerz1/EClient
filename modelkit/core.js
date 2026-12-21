@@ -336,6 +336,48 @@
         const e = addElement(m, a[0], v.slice(0, 3), v.slice(3, 6), kv);
         return { kind: '3d', p: center(e), el: e.name };
       }
+      // taper NAME x1 y1 z1 x2 y2 z2 [axis=y] [n=4] [start=1] [end=0.25] [bend=0] [bendaxis=x]
+      // Stepped narrowing along `axis`; segments NAME_1..n in group NAME. bend shifts the tip sideways (curves with ^2).
+      case 'taper': {
+        const v = a.slice(1, 7).map((s, i) => num(s, 'coord ' + (i + 1)));
+        if (v.length < 6) throw new Error('taper NAME x1 y1 z1 x2 y2 z2 [axis=y n=4 end=0.25 bend=0]');
+        const lo = v.slice(0, 3).map((x, i) => Math.min(x, v[i + 3])), hi = v.slice(0, 3).map((x, i) => Math.max(x, v[i + 3]));
+        const size = hi.map((x, i) => x - lo[i]);
+        const ax = kv.axis ? 'xyz'.indexOf(kv.axis) : size.indexOf(Math.max(...size));
+        if (ax < 0) throw new Error('axis must be x, y or z');
+        const n = Math.max(1, Math.round(+(kv.n ?? 4))), s0 = +(kv.start ?? 1), s1 = +(kv.end ?? 0.25);
+        const bend = +(kv.bend ?? 0), bx = 'xyz'.indexOf(kv.bendaxis || (ax === 0 ? 'y' : 'x'));
+        const g = kv.g || a[0], cross = [0, 1, 2].filter((i) => i !== ax), mid = lo.map((x, i) => x + size[i] / 2);
+        let last;
+        for (let k = 0; k < n; k++) {
+          const t = n === 1 ? 0 : k / (n - 1), sc = s0 + (s1 - s0) * t, off = bend * t * t;
+          const f = [0, 0, 0], to = [0, 0, 0];
+          f[ax] = lo[ax] + (size[ax] * k) / n; to[ax] = lo[ax] + (size[ax] * (k + 1)) / n;
+          for (const c of cross) { const h = (size[c] * sc) / 2; f[c] = mid[c] - h; to[c] = mid[c] + h; }
+          if (bx !== ax) { f[bx] += off; to[bx] += off; }
+          last = addElement(m, `${a[0]}_${k + 1}`, f, to, { g });
+        }
+        return { kind: '3d', p: center(last), el: last.name };
+      }
+      // arc NAME cx cy cz radius a0 a1 [n=6] [w=1] [w2=w] [t=0.5]
+      // Segments along a circle in the XY plane (angles in degrees, 0 = +x, 90 = +y). w = radial width, t = depth (z).
+      case 'arc': {
+        const v = a.slice(1, 7).map((s, i) => num(s, 'arg ' + (i + 1)));
+        if (v.length < 6) throw new Error('arc NAME cx cy cz radius a0 a1 [n=6 w=1 w2= t=0.5]');
+        const [cx, cy, cz, r, a0, a1] = v, n = Math.max(1, Math.round(+(kv.n ?? 6)));
+        const w0 = +(kv.w ?? 1), w1 = +(kv.w2 ?? w0), t = +(kv.t ?? 0.5), g = kv.g || a[0];
+        const da = ((a1 - a0) / n) * Math.PI / 180;
+        let last;
+        for (let k = 0; k < n; k++) {
+          const am = (a0 * Math.PI) / 180 + da * (k + 0.5), w = w0 + (w1 - w0) * (n === 1 ? 0 : k / (n - 1));
+          const L = 2 * r * Math.abs(Math.sin(da / 2)) * 1.12 + w * 0.15; // slight overlap hides seams
+          const px = cx + r * Math.cos(da / 2) * Math.cos(am), py = cy + r * Math.cos(da / 2) * Math.sin(am);
+          let ang = ((am * 180) / Math.PI) + 90; ang = ((ang + 90) % 180 + 180) % 180 - 90; // box is symmetric: keep -90..90
+          last = addElement(m, `${a[0]}_${k + 1}`, [px - L / 2, py - w / 2, cz - t / 2], [px + L / 2, py + w / 2, cz + t / 2],
+            { g, r: 'z:' + +ang.toFixed(2), o: [px, py, cz].join(',') });
+        }
+        return { kind: '3d', p: center(last), el: last.name };
+      }
       case 'copy': case 'mirror': {
         const [src, dst] = a; const e0 = findElements(m, src)[0];
         if (m.elements.some((e) => e.name === dst)) throw new Error('element "' + dst + '" exists');

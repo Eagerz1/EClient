@@ -23,10 +23,13 @@ Units are Minecraft pixels (one block = 16). Java item models must stay within -
 | line | meaning |
 |---|---|
 | `el NAME x1 y1 z1 x2 y2 z2 [g=group] [r=z:22.5] [o=x,y,z]` | Cuboid. `r` = axis:angle, `o` = pivot (default centre). A zero thickness gives a two-sided plane. |
+| `taper NAME x1 y1 z1 x2 y2 z2 [n=4] [end=0.25] [start=1] [bend=0] [axis=y] [bendaxis=x]` | Narrows in `n` steps toward the far end of `axis` (blade points, horns, spikes). `bend` shifts the tip sideways along a curve. Makes `NAME_1..n` in group `NAME`. |
+| `arc NAME cx cy cz radius a0 a1 [n=6] [w=1] [w2=w] [t=0.5]` | Curved chain in the XY plane: angles in degrees (0 = +x, 90 = +y), `w`→`w2` = width from start to end, `t` = depth. Use it for scythes, hooks, crescents and curved guards. Makes `NAME_1..n` in group `NAME`. |
 | `copy SRC NEW dx dy dz` | Duplicate. It **shares SRC's texture** (free detail). Add `uv=new` to give it its own texture. |
 | `mirror SRC NEW axis=x c=8` | Mirror across a plane, sharing the texture |
 | `move PAT dx dy dz` · `rot PAT z:45` · `del PAT` · `hide NAME.face` | `PAT` can use `*`, e.g. `blade_*` or a group name |
 
+Shapes are painted by their group name (`fill blade steel.3` paints every segment). Arc segments use any angle, so the Java `.json` warns about them; the `.bbmodel` keeps them exactly.
 Each element automatically gets its own box-UV block on the texture, so you never deal with UV maths.
 
 ### Texture ops: `op TARGET args`
@@ -54,7 +57,7 @@ Every op accepts `a=0.5` (opacity) and `seed=N`. `layer NAME blend=normal|multip
 3. **Separate parts with value.** Use dark outlines where parts meet, a light top rim and a dark underside. Squint test: the silhouette and the parts must read in the 4-angle sheet.
 4. **Add a focal detail and a motif:** gems, eyes, engraved patterns (`meander`), wraps (`stripes`), cloth tassels. Avoid evenly distributed noise everywhere.
 5. **Match density to the subject.** Use `density 4` for hand-held weapons. Don't mix texel sizes within one model.
-6. **Silhouette first.** Use layered cuboids at different depths, plus rotated parts (22.5/45°) for curves (blades, horns, fins). Use planes for cloth, fins and ribbons.
+6. **Silhouette first.** Use `taper` for points and spikes and `arc` for curves, never a single plain box for a blade. Layer parts at different depths. Use planes for cloth, fins and ribbons. Use 8–12 segments for smooth shapes.
 7. Reuse geometry with `copy` and `mirror`, so the texture is painted once and stays consistent and cheap.
 8. Check `modelkit_view` after each major pass and fix what reads poorly. Don't stop at the first version.
 

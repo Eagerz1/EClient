@@ -71,3 +71,16 @@ test('server: run, state, undo per agent', async () => {
     assert.strictEqual((await fetch(url + '/sheet.png')).headers.get('content-type'), 'image/png');
   } finally { server.close(); }
 });
+
+test('taper narrows toward the tip and bends; arc follows the circle', () => {
+  const { m, r } = run('taper t 0 0 0 4 10 2 n=5 end=0.2 bend=3\narc c 0 0 0 10 0 180 n=6 w=2 w2=1\nfill t #fff\nfill c #fff');
+  assert.deepStrictEqual(r.errors, []);
+  const t = m.elements.filter((e) => e.group === 't');
+  assert.strictEqual(t.length, 5);
+  const width = (e) => e.to[0] - e.from[0];
+  assert.ok(width(t[0]) > width(t[4]) && Math.abs(width(t[4]) - 0.8) < 1e-9);
+  assert.ok(t[4].from[0] > t[0].from[0] + 2); // bent to +x
+  const c = m.elements.filter((e) => e.group === 'c');
+  assert.strictEqual(c.length, 6);
+  for (const e of c) { const mid = [(e.from[0] + e.to[0]) / 2, (e.from[1] + e.to[1]) / 2]; const d = Math.hypot(...mid); assert.ok(d > 9 && d < 10.01, 'segment centre near radius'); assert.ok(e.rot && e.rot.axis === 'z'); }
+});
