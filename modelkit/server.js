@@ -48,7 +48,7 @@ const fmt = (res) => res.errors.length
 
 function handler(s) {
   const viewerDir = path.join(__dirname, 'viewer');
-  const STATIC = { '/': [path.join(viewerDir, 'index.html'), 'text/html'], '/viewer.js': [path.join(viewerDir, 'viewer.js'), 'text/javascript'],
+  const STATIC = { '/': [path.join(viewerDir, 'index.html'), 'text/html'], '/viewer.js': [path.join(viewerDir, 'viewer.js'), 'text/javascript'], '/tools.js': [path.join(viewerDir, 'tools.js'), 'text/javascript'],
     '/core.js': [path.join(__dirname, 'core.js'), 'text/javascript'], '/guide': [path.join(__dirname, 'AGENT_GUIDE.md'), 'text/plain; charset=utf-8'] };
   return (req, res) => {
     const u = new URL(req.url, 'http://x'), q = Object.fromEntries(u.searchParams);

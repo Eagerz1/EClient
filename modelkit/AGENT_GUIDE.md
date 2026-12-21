@@ -7,6 +7,14 @@ How to send scripts: use the MCP tool `modelkit_run`, or `POST http://localhost:
 Check your work with `modelkit_view` or `GET /sheet.png` (4 angles in one image), and read the model with `modelkit_state` or `GET /state`.
 Send many lines per call (20–80 is ideal). Each call returns only `ok N ops` or `line N: error`.
 
+## Clicking instead of scripting (computer-use agents)
+Open `http://localhost:7788/?agent=ROLE`. The left panel has buttons for everything:
+- **Parts:** set name/from/to, then **+ Box / + Plane / + Taper / + Arc / + Shards**. Use X±/Y±/Z± to nudge and ⟲/⟳ to rotate; **Duplicate**, **Mirror X**, **Delete**.
+- **Click a part in the 3D view** to select it (it's outlined). **Face** chooses which sides to paint.
+- **Colour:** pick a palette, press **Load palette**, then click a swatch.
+- **Paint** buttons apply to the selected part and face. **Pencil** paints single texture pixels by clicking or dragging on the texture.
+Every button sends one script line, so clicks show up in the log and are undoable. Scripting is still much cheaper: a clicking agent needs a screenshot after each step.
+
 ## Syntax
 One command per line: `cmd args key=value`. Comments start with `//`. `set k v` defines `$k`.
 Units are Minecraft pixels (one block = 16). Java item models must stay within -16..32.

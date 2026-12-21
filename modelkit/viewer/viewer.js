@@ -13,8 +13,11 @@
       const r = view.getBoundingClientRect(), W = Math.max(64, r.width | 0), H = Math.max(64, r.height | 0);
       if (view.width !== W || view.height !== H) { view.width = W; view.height = H; }
       const comp = ModelKit.composite(model);
-      const out = ModelKit.render(model, { w: W, h: H, ...cam, tex: comp, bg: [22, 24, 28] });
+      const out = ModelKit.render(model, { w: W, h: H, ...cam, tex: comp, bg: [22, 24, 28], pick: true });
+      outlineSelection(out, W, H);
       vctx.putImageData(new ImageData(out.px, W, H), 0, 0);
+      view.pick = out.pick;
+      dispatchEvent(new Event('mk-changed'));
       view.project = out.project;
       const wrap = $('#texwrap').getBoundingClientRect();
       texScale = Math.max(1, Math.floor(Math.min((wrap.width - 4) / model.tex.w, (wrap.height - 4) / model.tex.h)));
@@ -28,6 +31,16 @@
     if (lintAt && performance.now() > lintAt && !queue.length) { lintAt = 0; runLint(); }
     requestAnimationFrame(frame);
   }
+
+  // white outline around the selected part(s) in the 3D view
+  function outlineSelection(out, W, H) {
+    const sel = API.selected; if (!sel || !sel.size) return;
+    const hit = (x, y) => { const p = out.pick(x, y); return p && (sel.has(p.el) || (p.group && sel.has(p.group))); };
+    const mark = [];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (hit(x, y) && (!hit(x - 1, y) || !hit(x + 1, y) || !hit(x, y - 1) || !hit(x, y + 1))) mark.push((y * W + x) * 4);
+    for (const i of mark) { out.px[i] = 255; out.px[i + 1] = 255; out.px[i + 2] = 255; }
+  }
+  const API = (window.MKView = { model: () => model, texScale: () => texScale, selected: null, redraw: () => (dirty = true) });
 
   // ---- lint (debounced, only when idle) ----
   let lintAt = 0;
@@ -124,7 +137,12 @@
   let drag = null;
   view.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, ...cam }; view.setPointerCapture(e.pointerId); });
   view.addEventListener('pointermove', (e) => { if (!drag) return; cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.5; cam.pitch = Math.max(-89, Math.min(89, drag.pitch + (e.clientY - drag.y) * 0.4)); dirty = true; });
-  view.addEventListener('pointerup', () => (drag = null));
+  view.addEventListener('pointerup', (e) => {
+    if (drag && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 4 && view.pick) {
+      const r = view.getBoundingClientRect(); dispatchEvent(new CustomEvent('mk-pick', { detail: view.pick(e.clientX - r.left, e.clientY - r.top) }));
+    }
+    drag = null;
+  });
   view.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = Math.max(0.2, Math.min(8, cam.zoom * (e.deltaY < 0 ? 1.12 : 0.89))); dirty = true; }, { passive: false });
   addEventListener('resize', () => (dirty = true));
   $('#cur').onclick = () => { const off = document.body.classList.toggle('off'); $('#cur').textContent = 'Cursors: ' + (off ? 'off' : 'on'); };

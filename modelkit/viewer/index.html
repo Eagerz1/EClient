@@ -15,7 +15,25 @@
   .agent span { color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:ui-monospace, monospace; font-size:12px; }
   button, select { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 9px; font:inherit; cursor:pointer; }
   button:hover { border-color:var(--accent); }
-  main { display:grid; grid-template-columns:1fr minmax(260px, 38%); min-height:0; }
+  main { display:grid; grid-template-columns:272px 1fr minmax(240px, 32%); min-height:0; }
+  #tools { border-right:1px solid var(--line); background:var(--panel); overflow:auto; padding:8px 10px 16px; }
+  #tools h3 { margin:12px 0 6px; font-size:11px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  #tools h3:first-child { margin-top:2px; }
+  .row { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px; align-items:center; }
+  .row button { padding:4px 7px; font-size:12px; }
+  .row button.on { border-color:var(--accent); color:var(--accent); }
+  .row input, .row select { width:52px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 4px; font:12px ui-monospace, monospace; }
+  .row input.wide { width:100%; } .row label { font-size:11px; color:var(--dim); width:34px; }
+  #parts { max-height:150px; overflow:auto; border:1px solid var(--line); border-radius:4px; }
+  #parts div { padding:2px 8px; cursor:pointer; font:12px ui-monospace, monospace; }
+  #parts div:hover { background:var(--bg); } #parts div.on { background:var(--accent); color:#16181c; }
+  #swatches .ramp { display:flex; margin-bottom:3px; align-items:center; gap:4px; }
+  #swatches .ramp span { font:11px ui-monospace, monospace; color:var(--dim); width:56px; overflow:hidden; text-overflow:ellipsis; }
+  #swatches .ramp i { width:22px; height:18px; border:1px solid var(--line); cursor:pointer; }
+  #swatches .ramp i.on { outline:2px solid #fff; outline-offset:-2px; }
+  #status { font:12px ui-monospace, monospace; color:var(--dim); min-height:16px; margin-top:6px; white-space:pre-wrap; }
+  #status.err { color:#e5484d; }
+  #tex.pencil { cursor:crosshair; }
   .pane { position:relative; border-right:1px solid var(--line); min-height:0; overflow:hidden; }
   .pane h2 { position:absolute; top:8px; left:10px; margin:0; font-size:11px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; z-index:1; }
   canvas { image-rendering:pixelated; display:block; }
@@ -47,11 +65,58 @@
   <button data-dl="texture.png">Texture</button>
 </header>
 <main>
+  <aside id="tools" aria-label="Tools">
+    <h3>Parts</h3>
+    <div class="row"><label>detail</label><select id="density" style="width:110px" aria-label="Texture detail"><option value="2">Low (2x)</option><option value="4">Medium (4x)</option><option value="8" selected>High (8x)</option><option value="12">Ultra (12x)</option></select><span style="font-size:11px;color:var(--dim)">set before first part</span></div>
+    <div id="parts" role="listbox" aria-label="Parts"></div>
+    <div class="row"><label>name</label><input id="p-name" class="wide" style="width:180px" value="part" aria-label="Part name"></div>
+    <div class="row"><label>from</label><input id="p-x1" value="7" aria-label="from x"><input id="p-y1" value="0" aria-label="from y"><input id="p-z1" value="7" aria-label="from z"></div>
+    <div class="row"><label>to</label><input id="p-x2" value="9" aria-label="to x"><input id="p-y2" value="8" aria-label="to y"><input id="p-z2" value="9" aria-label="to z"></div>
+    <div class="row">
+      <button data-part="box" title="Add a box from/to">+ Box</button>
+      <button data-part="plane" title="Add a flat plane (zero depth on z)">+ Plane</button>
+      <button data-part="taper" title="Add a box that narrows to the top">+ Taper</button>
+      <button data-part="arc" title="Add a curve: centre = from, radius = to.x - from.x">+ Arc</button>
+      <button data-part="scatter" title="Add floating fragments around from">+ Shards</button>
+    </div>
+    <div class="row">
+      <button data-move="-0.5,0,0">X−</button><button data-move="0.5,0,0">X+</button>
+      <button data-move="0,-0.5,0">Y−</button><button data-move="0,0.5,0">Y+</button>
+      <button data-move="0,0,-0.5">Z−</button><button data-move="0,0,0.5">Z+</button>
+    </div>
+    <div class="row">
+      <button data-rot="-22.5" title="Rotate selected 22.5° on Z">⟲ 22.5</button><button data-rot="22.5">⟳ 22.5</button>
+      <button id="dup">Duplicate</button><button id="mir">Mirror X</button><button id="del">Delete</button>
+    </div>
+    <h3>Face</h3>
+    <div class="row" id="faces">
+      <button data-face="all" class="on">All</button><button data-face="sides">Sides</button><button data-face="north+south">Front+back</button>
+      <button data-face="ends">Ends</button><button data-face="up">Top</button>
+    </div>
+    <h3>Colour</h3>
+    <div class="row"><select id="preset" style="width:120px" aria-label="Palette preset"></select><button id="loadpreset">Load palette</button></div>
+    <div id="swatches"></div>
+    <h3>Paint</h3>
+    <div class="row">
+      <button data-paint="fill">Fill</button><button data-paint="steps">Steps</button><button data-paint="noise">Noise</button><button data-paint="shade">Shade</button>
+      <button data-paint="edgelight">Edge light</button><button data-paint="ridge">Ridge</button><button data-paint="ao">Shadow</button><button data-paint="bevel">Bevel</button>
+      <button data-paint="outline">Outline</button><button data-paint="stripes">Stripes</button><button data-paint="veins">Veins</button><button data-paint="meander">Key</button>
+      <button data-paint="scales">Scales</button><button data-paint="gem">Gem</button><button data-paint="glint">Glint</button>
+    </div>
+    <div class="row">
+      <button data-paint="cut-point" title="Carve a pointed tip">Cut point</button><button data-paint="cut-taper">Cut taper</button><button data-paint="cut-round">Cut round</button>
+      <button id="pencil" title="Click/drag on the texture to paint pixels">Pencil</button>
+    </div>
+    <h3>Session</h3>
+    <div class="row"><button id="undo">Undo</button><button id="save">Save files</button></div>
+    <div id="status" role="status"></div>
+  </aside>
   <div class="pane"><h2>Model · drag to orbit, wheel to zoom</h2><canvas id="view"></canvas></div>
   <div class="pane"><h2 id="texinfo">Texture</h2><div id="texwrap"><canvas id="tex"></canvas><div id="hl"></div></div><div id="lint" hidden></div></div>
 </main>
 <footer id="log"></footer>
 <script src="core.js"></script>
 <script src="viewer.js"></script>
+<script src="tools.js"></script>
 </body>
 </html>

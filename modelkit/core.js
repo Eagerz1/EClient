@@ -573,7 +573,7 @@
   function render(m, o = {}) {
     const W = o.w || 512, H = o.h || 512, yaw = ((o.yaw ?? 35) * Math.PI) / 180, pitch = ((o.pitch ?? 25) * Math.PI) / 180;
     const tex = o.tex || composite(m), TW = m.tex.w;
-    const px = new Uint8ClampedArray(W * H * 4), zb = new Float32Array(W * H).fill(-1e9);
+    const px = new Uint8ClampedArray(W * H * 4), zb = new Float32Array(W * H).fill(-1e9), ids = o.pick ? new Int32Array(W * H).fill(-1) : null;
     if (o.bg) for (let i = 0; i < px.length; i += 4) { px[i] = o.bg[0]; px[i + 1] = o.bg[1]; px[i + 2] = o.bg[2]; px[i + 3] = 255; }
     const { lo, hi } = bounds(m), c = lo.map((v, i) => (v + hi[i]) / 2);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -585,8 +585,8 @@
     const sc = Math.min((W * 0.45) / ext[0], (H * 0.45) / ext[1]) * (o.zoom || 1);
     const project = (p) => { const q = cam(p); return [W / 2 + q[0] * sc + (o.panX || 0), H / 2 - q[1] * sc + (o.panY || 0), q[2]]; };
     const light = [-0.45, 0.8, -0.4];
-    for (const e of m.elements) for (const f of FACES) {
-      const uv = e.uv[f]; if (!uv || (e.hidden && e.hidden[f])) continue;
+    m.elements.forEach((e, ei) => FACES.forEach((f, fi) => {
+      const uv = e.uv[f]; if (!uv || (e.hidden && e.hidden[f])) return;
       const P = faceCorners(e, f).map(project);
       const n = rotPoint(NORMAL[f], e.rot && { ...e.rot, origin: [0, 0, 0] });
       const shade = 0.72 + 0.28 * Math.max(0, n[0] * light[0] + n[1] * light[1] + n[2] * light[2]);
@@ -594,7 +594,7 @@
       tri(P[0], P[1], P[2], T[0], T[1], T[2]); tri(P[0], P[2], P[3], T[0], T[2], T[3]);
       function tri(a, b, d, ta, tb, td) {
         const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-        if (area <= 0) return; // back-face cull; a plane's two faces point opposite ways, so each side shows exactly one if (Math.abs(area) < 1e-6) return; // back-face cull (planes are two-sided)
+        if (area < 1e-6) return; // back-face cull; a plane's two faces point opposite ways, so each side shows exactly one
         const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], d[0]))), x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], d[0])));
         const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], d[1]))), y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], d[1])));
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -607,10 +607,13 @@
           const ti = (v * TW + u) * 4; if (tex[ti + 3] < 128) continue;
           zb[zi] = z;
           const pi = zi * 4; px[pi] = tex[ti] * shade; px[pi + 1] = tex[ti + 1] * shade; px[pi + 2] = tex[ti + 2] * shade; px[pi + 3] = 255;
+          if (ids) ids[zi] = ei * 6 + fi;
         }
       }
-    }
-    return { px, w: W, h: H, project };
+    }));
+    // pick(x, y) -> {el, face} under a screen pixel (needs o.pick)
+    const pick = (x, y) => { if (!ids) return null; const v = ids[(y | 0) * W + (x | 0)]; return v < 0 ? null : { el: m.elements[Math.floor(v / 6)].name, group: m.elements[Math.floor(v / 6)].group, face: FACES[v % 6] }; };
+    return { px, w: W, h: H, project, pick };
   }
 
   // ---------- export ----------
@@ -694,5 +697,5 @@
     return lines.join('\n');
   }
 
-  return { createModel, run, composite, render, javaModel, bbmodel, summary, lint, autoRamp, toHex, FACES, PAINT_OPS: Object.keys(PAINT) };
+  return { createModel, run, composite, render, javaModel, bbmodel, summary, lint, PRESETS: Object.keys(PRESETS), autoRamp, toHex, FACES, PAINT_OPS: Object.keys(PAINT) };
 });
