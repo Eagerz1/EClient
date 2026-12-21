@@ -7,7 +7,7 @@ const AGENTS = {
   codex: { label: 'ChatGPT', bin: 'codex', loginArgs: ['login'] }, // opens the ChatGPT sign-in page
 };
 
-function buildArgs(agent, prompt, sessionId, model) {
+function buildArgs(agent, prompt, sessionId, model, extra = []) {
   model = (model || '').trim();
   if (agent === 'claude') {
     const a = ['-p', prompt, '--output-format', 'stream-json', '--verbose'];
@@ -16,7 +16,7 @@ function buildArgs(agent, prompt, sessionId, model) {
     return a;
   }
   if (agent === 'codex') {
-    const m = model ? ['-m', model] : [];
+    const m = [...(model ? ['-m', model] : []), ...extra];
     return sessionId
       ? ['exec', '--json', ...m, 'resume', sessionId, prompt]
       : ['exec', '--json', ...m, prompt];

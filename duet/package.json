@@ -1,6 +1,6 @@
 {
   "name": "duet",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Claude and ChatGPT (Codex) side by side, handing work to each other",
   "main": "src/main/main.js",
   "scripts": {

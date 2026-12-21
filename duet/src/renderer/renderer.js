@@ -2,7 +2,7 @@
 const handlers = [];
 // Mock bridge so index.html can be previewed in a plain browser.
 const mockStore = { projects: [{ id: '1', name: 'my-site', type: 'cloud', path: '~/Documents/Duet/my-site' }, { id: '2', name: 'api-server', type: 'local', path: '~/code/api-server' }], current: '1' };
-const mockPlugins = [['concise','Concise replies','Asks both models to answer briefly.',true],['route','Smart routing','Sends short, simple messages to a lighter model.',true],['trim','Trim handoffs','Caps what the models pass to each other.',true],['lean-bg','Lean background','Skills only go to the main model.',true],['fresh','Fresh context','Starts a new conversation after 15 turns.',false]].map(([id,name,desc,on])=>({id,name,desc,on}));
+const mockPlugins = [['concise','Concise replies','Asks both models to answer briefly.',true],['route','Smart routing','Sends short, simple messages to a lighter model.',true],['trim','Trim handoffs','Caps what the models pass to each other.',true],['lean-bg','Lean background','Skills only go to the main model.',true],['fresh','Fresh context','Starts a new conversation after 15 turns.',false],['compact-paste','Compact pastes','Cleans pasted logs before sending.',true],['skip-junk','Skip junk files','Tells models not to read node_modules, lockfiles, builds.',true],['low-effort','Low effort for simple messages','Low reasoning effort for simple ChatGPT messages.',true],['budget','Daily budget','Switches to light models after a daily token budget.',false],['user:no-tests','No tests unless asked','Example user mod.',true]].map(([id,name,desc,on])=>({id,name,desc,on,user:id.startsWith('user:')}));
 let mockCfg = { primary: 'codex', models: { codex: 'gpt-6-luna', claude: 'opus' }, background: true };
 const fire = ev => setTimeout(() => handlers.forEach(h => h(ev)), 0);
 const api = window.duet || {
@@ -16,6 +16,7 @@ const api = window.duet || {
   task: async () => ({}),
   usage: async () => ({ today: { codex: { turns: 6, input: 18400, cached: 52000, output: 3900, routed: 2 }, claude: { turns: 3, input: 9100, cached: 30500, output: 2200, routed: 0 } }, week: {} }),
   plugins: async () => mockPlugins.map(p => ({ ...p, on: (mockCfg.plugins || {})[p.id] ?? p.on })),
+  reloadMods: async () => ({ errors: [] }), openMods: async () => {},
   config: async patch => (mockCfg = { ...mockCfg, ...(patch || {}), plugins: { ...(mockCfg.plugins || {}), ...((patch || {}).plugins || {}) } }),
   onEvent: fn => handlers.push(fn),
 };
@@ -87,7 +88,8 @@ api.onEvent(ev => {
   const where = logFor(ev.agent);
   if (ev.prompt !== undefined && ev.busy) {
     s.busy = true;
-    if (ev.routed || ev.fresh) add(where, 'note', [ev.routed && `Simple message, sent to ${ev.routed} to save usage`, ev.fresh && 'Started a fresh context to save usage'].filter(Boolean).join(' · '));
+    const notes = [ev.overBudget ? `Daily budget reached, using ${ev.routed || 'short replies'}` : ev.routed && `Simple message, sent to ${ev.routed} to save usage`, ev.fresh && 'Started a fresh context to save usage', ...(ev.modErrors || []).map(e => 'Mod error: ' + e)].filter(Boolean);
+    if (notes.length) add(where, 'note', notes.join(' · '));
     if (ev.from) add(where, 'user relay', ev.prompt, { meta: `from ${LABEL[ev.from]}${ev.label ? ' · ' + ev.label : ''}`, from: ev.from });
     else if (ev.label) add(where, 'user', ev.prompt, { meta: ev.label });
     if (ev.agent === bg() && ev.from === main()) {
@@ -258,9 +260,9 @@ function renderUsage() {
   }
 }
 async function renderPlugins() {
-  const list = $('#pluginList');
-  list.innerHTML = '';
   const ps = await api.plugins();
+  $('#pluginList').innerHTML = ''; $('#userModList').innerHTML = '';
+  if (!ps.some(p => p.user)) $('#userModList').innerHTML = '<div class="plugin"><div><p>No mods installed yet.</p></div></div>';
   $('#pluginCount').textContent = `${ps.filter(p => p.on).length}/${ps.length}`;
   for (const p of ps) {
     const row = document.createElement('div'); row.className = 'plugin';
@@ -271,9 +273,11 @@ async function renderPlugins() {
     cb.onchange = async () => { state.config = await api.config({ plugins: { [p.id]: cb.checked } }); renderPlugins(); };
     sw.append(cb, document.createElement('span'));
     row.append(text, sw);
-    list.append(row);
+    $(p.user ? '#userModList' : '#pluginList').append(row);
   }
 }
+$('#openMods').onclick = () => api.openMods();
+$('#reloadMods').onclick = async () => { const r = await api.reloadMods(); $('#modErrors').textContent = r.errors.length ? 'Could not load: ' + r.errors.join(' · ') : ''; renderPlugins(); toast('Mods reloaded'); };
 $('#pluginsBtn').onclick = $('#usageBtn').onclick = async () => {
   $('#lightClaude').value = (state.config.lightModels || {}).claude || '';
   $('#lightCodex').value = (state.config.lightModels || {}).codex || '';

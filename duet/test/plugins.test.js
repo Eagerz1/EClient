@@ -20,7 +20,7 @@ test('concise instruction and lean background', () => {
 
 test('trims long handoffs keeping start and end', () => {
   const long = 'A'.repeat(5000) + 'B'.repeat(5000);
-  const out = applyPlugins({ ...base, prompt: long, handoff: true, settings: { plugins: { concise: false } } }).prompt;
+  const out = applyPlugins({ ...base, prompt: long, handoff: true, settings: { plugins: { concise: false, 'skip-junk': false } } }).prompt;
   assert.ok(out.length < 6200 && out.startsWith('A') && out.endsWith('B') && /trimmed/.test(out));
   assert.strictEqual(clip('short', 10), 'short');
 });
@@ -35,3 +35,28 @@ test('parses usage', () => {
   assert.deepStrictEqual(parseLine('claude', JSON.stringify({ type: 'result', usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 5 }, total_cost_usd: 0.01 })).usage, { input: 10, cached: 90, output: 5, cost: 0.01 });
   assert.deepStrictEqual(parseLine('codex', JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, cached_input_tokens: 40, output_tokens: 7 } })).usage, { input: 60, cached: 40, output: 7, cost: 0 });
 });
+
+test('compact paste cleans logs', () => {
+  const log = '\x1b[31mred\x1b[0m\n\n\n\n' + Array.from({ length: 500 }, (_, i) => 'line ' + i).join('\n') + '\n' + 'Q'.repeat(500);
+  const out = require('../src/core/plugins').compactPaste(log);
+  assert.ok(!out.includes('\x1b') && !out.includes('\n\n\n') && /lines removed/.test(out) && /base64 removed/.test(out));
+});
+
+test('low effort for simple codex messages, budget routing, user mods', () => {
+  const P = require('../src/core/plugins');
+  const c = { agent: 'codex', role: 'main', prompt: 'what is this?', settings: {} };
+  assert.deepStrictEqual(P.applyPlugins(c).extraArgs, ['-c', 'model_reasoning_effort="low"']);
+  assert.strictEqual(P.applyPlugins({ ...c, prompt: 'implement login' }).extraArgs, undefined);
+  const over = P.applyPlugins({ ...base, prompt: 'implement it', usageToday: { claude: { input: 3e6, output: 0 } }, settings: { lightModels: { claude: 'haiku' }, plugins: { budget: true } } });
+  assert.ok(over.overBudget && over.model === 'haiku');
+  P.setUserMods([require('../src/core/example-mod'), { id: 'broken', beforeSend() { throw new Error('boom'); } }]);
+  const r = P.applyPlugins({ ...base, prompt: 'implement it' });
+  assert.match(r.prompt, /Do not write or run tests/);
+  assert.deepStrictEqual(r.modErrors, ['broken: boom']);
+  P.setUserMods([]);
+});
+
+test('codex extra args', () => {
+  assert.deepStrictEqual(buildArgsX('codex', 'hi', null, 'm', ['-c', 'x=1']), ['exec', '--json', '-m', 'm', '-c', 'x=1', 'hi']);
+});
+const buildArgsX = require('../src/core/agents').buildArgs;

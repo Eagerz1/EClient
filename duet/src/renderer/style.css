@@ -143,3 +143,4 @@ button.link:hover { background: none; }
 .u-row:nth-child(4) { border-top: 1px solid var(--border); }
 .usage-chip { color: var(--muted); font-variant-numeric: tabular-nums; }
 #pluginsDlg { width: min(680px, 92vw); }
+#pluginsDlg { max-height: 90vh; } #pluginsDlg .picker-label { padding-left: 0; }

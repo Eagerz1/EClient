@@ -15,10 +15,14 @@ Claude and ChatGPT side by side in one desktop app, handing work to each other.
    account and "Sign in with ChatGPT" (Plus/Pro). Duet never sees your password or tokens.
 
 ## Features
-- **Usage-saving plugins** (Plugins button; usage meter in the top bar):
+- **Token-saving mods** (Mods button; usage meter in the top bar):
   Concise replies, Smart routing (simple messages go to a light model such as Haiku), Trim handoffs (caps text passed
   between models), Lean background (skills only go to the main model) and Fresh context (off by default; starts a new
-  conversation after 15 turns). Token usage per model is tracked for today and the last 7 days.
+  conversation after 15 turns), Compact pastes (cleans pasted logs), Skip junk files (keeps models out of node_modules,
+  lockfiles and build output), Low effort for simple ChatGPT messages, and Daily budget (off by default).
+  Token usage per model is tracked for today and the last 7 days.
+- **Your own mods:** drop `.js` files in the mods folder (Mods → Open mods folder; start from `example-mod.js.txt`).
+  A mod exports `{ id, name, desc, beforeSend(ctx) }` and returns a changed copy of the outgoing message.
 - **One chat, background helper:** chat with your main model (ChatGPT or Claude, any model name, e.g. `gpt-6-luna` or
   `opus`, set under **Models**). The other runs in a background panel: the main model hands it work with `@claude:` /
   `@chatgpt:` and its reply comes back into the chat automatically. **Send to …** hands it work yourself.

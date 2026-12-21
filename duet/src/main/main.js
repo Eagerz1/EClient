@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -36,6 +36,7 @@ function create() {
   store = P.loadStore(storeFile);
   if (store.config) config = { ...config, ...store.config, models: { ...config.models, ...(store.config.models || {}) }, lightModels: { ...config.lightModels, ...(store.config.lightModels || {}) } };
   store.usage = store.usage || {};
+  loadMods();
   win = new BrowserWindow({
     width: 1320, height: 840, minWidth: 960, minHeight: 600, backgroundColor: '#0e0e10',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -58,14 +59,14 @@ function runAgent(agent, prompt, { from, label } = {}) {
     const role = agent === config.primary ? 'main' : 'background';
     const ctx = plugins.applyPlugins({
       agent, role, prompt, model: config.models[agent], handoff: !!from, sessionId: sessions[key],
-      turns: turns[key] || 0, lastReply: lastReply[key], settings: config,
+      turns: turns[key] || 0, lastReply: lastReply[key], settings: config, usageToday: store.usage[today()] || {},
       skills: loadSkills(HOME, cwd()).filter(s => skillIds.includes(s.id)),
     });
     if (ctx.resetSession) { delete sessions[key]; turns[key] = 0; }
     const full = withSkills(`${collab.preamble(agent, role)}\n\n${ctx.prompt}`, ctx.skills);
-    emit({ agent, role, prompt, from, label, busy: true, model: ctx.model, routed: ctx.routed, fresh: ctx.resetSession });
+    emit({ agent, role, prompt, from, label, busy: true, model: ctx.model, routed: ctx.routed, fresh: ctx.resetSession, overBudget: ctx.overBudget, modErrors: ctx.modErrors });
     let child;
-    try { child = spawn(AGENTS[agent].bin, buildArgs(agent, full, ctx.sessionId, ctx.model), { cwd: cwd(), shell: isWin, env: process.env }); }
+    try { child = spawn(AGENTS[agent].bin, buildArgs(agent, full, ctx.sessionId, ctx.model, ctx.extraArgs), { cwd: cwd(), shell: isWin, env: process.env }); }
     catch (e) { emit({ agent, done: true, error: e.message }); return resolve({ error: e.message }); }
     running[agent] = child;
     let last = '', errText = '', failed = null;
@@ -110,6 +111,24 @@ function usageSummary() {
   }
   return sum;
 }
+// User mods: every .js file in <userData>/mods. They run inside Duet, so only install mods you trust.
+const modsDir = () => path.join(app.getPath('userData'), 'mods');
+let modLoadErrors = [];
+function loadMods() {
+  const dir = modsDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const example = path.join(dir, 'example-mod.js.txt');
+  if (!fs.existsSync(example)) fs.copyFileSync(path.join(__dirname, '../core/example-mod.js'), example);
+  const list = []; modLoadErrors = [];
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    const file = path.join(dir, f);
+    try { delete require.cache[require.resolve(file)]; list.push(require(file)); }
+    catch (e) { modLoadErrors.push(`${f}: ${e.message}`); }
+  }
+  plugins.setUserMods(list);
+}
+ipcMain.handle('reload-mods', () => { loadMods(); return { mods: plugins.describe(config), errors: modLoadErrors }; });
+ipcMain.handle('open-mods', () => shell.openPath(modsDir()));
 ipcMain.handle('usage', () => usageSummary());
 ipcMain.handle('plugins', () => plugins.describe(config));
 

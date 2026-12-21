@@ -25,7 +25,7 @@
     <div class="spacer"></div>
     <button id="taskBtn" class="ghost small">Task together</button>
     <button id="usageBtn" class="ghost small usage-chip" title="Token usage today"></button>
-    <button id="pluginsBtn" class="ghost small">Plugins <span id="pluginCount" class="count"></span></button>
+    <button id="pluginsBtn" class="ghost small">Mods <span id="pluginCount" class="count"></span></button>
     <button id="skillsBtn" class="ghost small">Skills <span id="skillCount" class="count">0</span></button>
         <button id="bgBtn" class="ghost small"><span id="bgName">Claude</span> in background <span id="bgState" class="count"></span></button>
   </header>
@@ -81,10 +81,15 @@
 </div>
 
 <dialog id="pluginsDlg">
-  <div class="dlg-head"><strong>Plugins</strong><span class="muted">Built-in savers that cut how much of your Claude and ChatGPT limits each message uses.</span></div>
+  <div class="dlg-head"><strong>Mods</strong><span class="muted">Token savers that cut how much of your Claude and ChatGPT limits each message uses.</span></div>
+  <div class="picker-label">Built in</div>
   <div id="pluginList" class="plugin-list"></div>
+  <div class="picker-label row">Your mods <div class="spacer"></div><button id="openMods" class="ghost small">Open mods folder</button><button id="reloadMods" class="ghost small">Reload mods</button></div>
+  <div id="userModList" class="plugin-list"></div>
+  <div class="muted">Mods are .js files in the mods folder (copy example-mod.js.txt to get started). They run inside Duet, so only add mods you trust.</div>
+  <div id="modErrors" class="muted err"></div>
   <div class="light-models">
-    <div class="picker-label">Light models for smart routing</div>
+    <div class="picker-label">Light models (smart routing and daily budget)</div>
     <div class="row">
       <label class="field col grow"><span><span class="dot claude"></span> Claude</span><input id="lightClaude" placeholder="haiku" spellcheck="false"></label>
       <label class="field col grow"><span><span class="dot codex"></span> ChatGPT</span><input id="lightCodex" placeholder="e.g. a mini model; blank = off" spellcheck="false"></label>
