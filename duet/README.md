@@ -4,7 +4,8 @@ Claude and ChatGPT side by side in one desktop app, handing work to each other.
 
 ![screenshot](screenshot.png)
 ![model picker](screenshot-models.png)
-![plugins](screenshot-plugins.png)
+![mods](screenshot-plugins.png)
+![marketplace](screenshot-market.png)
 
 ## Setup
 1. Install the official CLIs (they hold your subscription sign-in):
@@ -36,3 +37,9 @@ Claude and ChatGPT side by side in one desktop app, handing work to each other.
 - Each agent keeps its conversation per project.
 
 Open `src/renderer/index.html` in a browser to preview the UI with mock data. `npm test` runs the core tests.
+
+## Mod marketplace
+Mods → **Marketplace** lists mods from `marketplace/index.json` (served from this repo over HTTPS). Install, update,
+remove, or **View code** first. Each file is checked against the sha256 in the index before it is saved, and only files
+in the marketplace folder are downloaded. To publish a mod: add `marketplace/mods/<id>.js`, add an entry to
+`index.json`, run `node marketplace/build-index.js` to fill in the checksum, and push.

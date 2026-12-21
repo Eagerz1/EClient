@@ -10,6 +10,7 @@ const { loadSkills, withSkills } = require('../core/skills');
 const collab = require('../core/collab');
 const P = require('../core/projects');
 const plugins = require('../core/plugins');
+const market = require('../core/marketplace');
 
 const isWin = process.platform === 'win32';
 const HOME = os.homedir();
@@ -128,6 +129,14 @@ function loadMods() {
   plugins.setUserMods(list);
 }
 ipcMain.handle('reload-mods', () => { loadMods(); return { mods: plugins.describe(config), errors: modLoadErrors }; });
+const marketUrl = () => config.marketUrl || market.DEFAULT_INDEX;
+let marketCache = [];
+const wrap = fn => async (...a) => { try { return await fn(...a); } catch (e) { return { error: e.message }; } };
+ipcMain.handle('market-list', wrap(async () => ({ mods: (marketCache = await market.list(fetch, marketUrl(), modsDir())) })));
+const findMod = id => { const m = marketCache.find(x => x.id === id); if (!m) throw new Error('Unknown mod, refresh the marketplace'); return m; };
+ipcMain.handle('market-source', wrap(async (_e, id) => ({ code: await market.source(fetch, marketUrl(), findMod(id)) })));
+ipcMain.handle('market-install', wrap(async (_e, id) => { await market.install(fetch, marketUrl(), modsDir(), findMod(id)); loadMods(); return { ok: true }; }));
+ipcMain.handle('market-uninstall', wrap(async (_e, id) => { market.uninstall(modsDir(), id); loadMods(); return { ok: true }; }));
 ipcMain.handle('open-mods', () => shell.openPath(modsDir()));
 ipcMain.handle('usage', () => usageSummary());
 ipcMain.handle('plugins', () => plugins.describe(config));

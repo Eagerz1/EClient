@@ -1,0 +1,84 @@
+{
+  "name": "Duet mods",
+  "mods": [
+    {
+      "id": "no-tests-unless-asked",
+      "name": "No tests unless asked",
+      "desc": "Stops the models from writing or running tests you did not ask for.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Output tokens",
+      "tags": [
+        "coding"
+      ],
+      "file": "mods/no-tests-unless-asked.js",
+      "sha256": "6e7a24f2cc93de5d3834aacd2a1899208b7b9e893ac8210fcb358d1587efc091"
+    },
+    {
+      "id": "diff-only",
+      "name": "Diffs only",
+      "desc": "When code changes, replies show a unified diff instead of whole files.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Output tokens",
+      "tags": [
+        "coding",
+        "output"
+      ],
+      "file": "mods/diff-only.js",
+      "sha256": "f91314193081f3499ee8d924bb437021b5615881314f5d53345a6e40a395c204"
+    },
+    {
+      "id": "grep-first",
+      "name": "Search before reading",
+      "desc": "Models search for what they need and read only those lines, not whole large files.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Input tokens",
+      "tags": [
+        "reading"
+      ],
+      "file": "mods/grep-first.js",
+      "sha256": "0d32cc77b5f66cfb98eb555002e8fb57e37ccb7d590a38b68f807c8bf0aae936"
+    },
+    {
+      "id": "short-handback",
+      "name": "Short handbacks",
+      "desc": "The background model reports back in 150 words or less.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Main-model input",
+      "tags": [
+        "background"
+      ],
+      "file": "mods/short-handback.js",
+      "sha256": "fe2b9695e5c3b7375d52d4283f4af7774393aacdebea8faabfa4f1e7a16826fa"
+    },
+    {
+      "id": "word-cap",
+      "name": "Word cap for questions",
+      "desc": "Answers to plain questions stay under 120 words.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Output tokens",
+      "tags": [
+        "questions"
+      ],
+      "file": "mods/word-cap.js",
+      "sha256": "e613a494176488452634aead89e4a10213ce813a09de76e6d0a7a3bc3636b4d9"
+    },
+    {
+      "id": "no-plans",
+      "name": "Skip the plan",
+      "desc": "Small requests get done directly, without a plan or to-do list first.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Output tokens",
+      "tags": [
+        "output"
+      ],
+      "file": "mods/no-plans.js",
+      "sha256": "f493b4cf7bbb68367467e8b825aa3f7563babd05f3a86f4952817728bc048ef3"
+    }
+  ]
+}

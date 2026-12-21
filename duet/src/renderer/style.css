@@ -144,3 +144,13 @@ button.link:hover { background: none; }
 .usage-chip { color: var(--muted); font-variant-numeric: tabular-nums; }
 #pluginsDlg { width: min(680px, 92vw); }
 #pluginsDlg { max-height: 90vh; } #pluginsDlg .picker-label { padding-left: 0; }
+.tabs { margin-top: 4px; }
+.market-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 56vh; overflow-y: auto; }
+.mcard { border: 1px solid var(--border); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); }
+.mhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mcard p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; flex: 1; }
+.mmeta { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag.save { color: var(--codex); border-color: #1d4a3e; }
+.mactions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.code { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px; max-height: 50vh; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+#codeDlg { width: min(720px, 92vw); }

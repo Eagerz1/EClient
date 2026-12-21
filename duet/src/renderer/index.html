@@ -82,6 +82,13 @@
 
 <dialog id="pluginsDlg">
   <div class="dlg-head"><strong>Mods</strong><span class="muted">Token savers that cut how much of your Claude and ChatGPT limits each message uses.</span></div>
+  <div class="seg tabs"><button data-tab="installed" class="on">Installed</button><button data-tab="market">Marketplace</button></div>
+  <div id="tabMarket" class="hidden">
+    <input id="marketSearch" placeholder="Search mods…" spellcheck="false">
+    <div id="marketList" class="market-list"></div>
+    <div class="muted">Mods are checked against the marketplace's checksum before they are saved. They run inside Duet, so read the code if you are unsure.</div>
+  </div>
+  <div id="tabInstalled">
   <div class="picker-label">Built in</div>
   <div id="pluginList" class="plugin-list"></div>
   <div class="picker-label row">Your mods <div class="spacer"></div><button id="openMods" class="ghost small">Open mods folder</button><button id="reloadMods" class="ghost small">Reload mods</button></div>
@@ -97,7 +104,14 @@
   </div>
   <div class="picker-label">Usage</div>
   <div id="usageTable" class="usage-table"></div>
+  </div>
   <div class="row"><span class="muted">"New in" and "Out" are what count most against your limits; cached tokens are re-used context and much cheaper. "Routed" counts messages sent to a light model.</span><div class="spacer"></div><button class="primary" data-close>Done</button></div>
+</dialog>
+
+<dialog id="codeDlg">
+  <div class="dlg-head"><strong id="codeTitle">Mod code</strong><span class="muted">This is exactly what will be installed.</span></div>
+  <pre id="codeView" class="code"></pre>
+  <div class="row"><div class="spacer"></div><button class="ghost" data-close>Close</button><button id="codeInstall" class="primary">Install</button></div>
 </dialog>
 
 <dialog id="taskDlg">

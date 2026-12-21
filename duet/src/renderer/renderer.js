@@ -16,7 +16,14 @@ const api = window.duet || {
   task: async () => ({}),
   usage: async () => ({ today: { codex: { turns: 6, input: 18400, cached: 52000, output: 3900, routed: 2 }, claude: { turns: 3, input: 9100, cached: 30500, output: 2200, routed: 0 } }, week: {} }),
   plugins: async () => mockPlugins.map(p => ({ ...p, on: (mockCfg.plugins || {})[p.id] ?? p.on })),
-  reloadMods: async () => ({ errors: [] }), openMods: async () => {},
+  reloadMods: async () => ({ errors: [] }),
+  marketList: async () => ({ mods: [
+    { id: 'diff-only', name: 'Diffs only', desc: 'When code changes, replies show a unified diff instead of whole files.', author: 'Duet', version: '1.0.0', saves: 'Output tokens', tags: ['coding', 'output'], installed: '1.0.0' },
+    { id: 'grep-first', name: 'Search before reading', desc: 'Models search for what they need and read only those lines, not whole large files.', author: 'Duet', version: '1.0.0', saves: 'Input tokens', tags: ['reading'] },
+    { id: 'short-handback', name: 'Short handbacks', desc: 'The background model reports back in 150 words or less.', author: 'Duet', version: '1.0.0', saves: 'Main-model input', tags: ['background'] },
+    { id: 'word-cap', name: 'Word cap for questions', desc: 'Answers to plain questions stay under 120 words.', author: 'Duet', version: '1.0.0', saves: 'Output tokens', tags: ['questions'] }] }),
+  marketSource: async () => ({ code: "module.exports = {\n  id: 'diff-only', name: 'Diffs only',\n  beforeSend(ctx) { return { ...ctx, prompt: ctx.prompt + '...' }; },\n};" }),
+  marketInstall: async () => ({ ok: true }), marketUninstall: async () => ({ ok: true }), openMods: async () => {},
   config: async patch => (mockCfg = { ...mockCfg, ...(patch || {}), plugins: { ...(mockCfg.plugins || {}), ...((patch || {}).plugins || {}) } }),
   onEvent: fn => handlers.push(fn),
 };
@@ -285,6 +292,66 @@ $('#pluginsBtn').onclick = $('#usageBtn').onclick = async () => {
   $('#pluginsDlg').showModal();
 };
 for (const [id, a] of [['#lightClaude', 'claude'], ['#lightCodex', 'codex']]) $(id).onchange = async () => { state.config = await api.config({ lightModels: { [a]: $(id).value.trim() } }); };
+
+// Marketplace
+let marketMods = [];
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('#tabInstalled').classList.toggle('hidden', b.dataset.tab !== 'installed');
+  $('#tabMarket').classList.toggle('hidden', b.dataset.tab !== 'market');
+  if (b.dataset.tab === 'market') loadMarket(); else renderPlugins();
+});
+async function loadMarket() {
+  $('#marketList').innerHTML = '<div class="plugin"><div><p>Loading…</p></div></div>';
+  const r = await api.marketList();
+  if (r.error) { $('#marketList').innerHTML = ''; $('#marketList').append(Object.assign(document.createElement('div'), { className: 'plugin err', textContent: 'Could not load the marketplace: ' + r.error })); return; }
+  marketMods = r.mods; renderMarket();
+}
+function renderMarket() {
+  const q = $('#marketSearch').value.trim().toLowerCase();
+  const list = $('#marketList'); list.innerHTML = '';
+  const shown = marketMods.filter(m => !q || (m.name + m.desc + m.tags.join(' ')).toLowerCase().includes(q));
+  if (!shown.length) list.innerHTML = '<div class="plugin"><div><p>No mods match.</p></div></div>';
+  for (const m of shown) {
+    const card = document.createElement('div'); card.className = 'mcard';
+    const head = document.createElement('div'); head.className = 'mhead';
+    head.append(Object.assign(document.createElement('strong'), { textContent: m.name }), Object.assign(document.createElement('span'), { className: 'muted', textContent: `v${m.version} · ${m.author}` }));
+    const desc = Object.assign(document.createElement('p'), { textContent: m.desc });
+    const meta = document.createElement('div'); meta.className = 'mmeta';
+    if (m.saves) meta.append(Object.assign(document.createElement('span'), { className: 'tag save', textContent: 'Saves ' + m.saves.toLowerCase() }));
+    for (const t of m.tags) meta.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: t }));
+    const actions = document.createElement('div'); actions.className = 'mactions';
+    const view = Object.assign(document.createElement('button'), { className: 'ghost small', textContent: 'View code' });
+    view.onclick = () => showCode(m);
+    const main = Object.assign(document.createElement('button'), { className: m.installed && !m.update ? 'ghost small' : 'primary small',
+      textContent: m.update ? 'Update' : m.installed ? 'Remove' : 'Install' });
+    main.onclick = async () => {
+      main.disabled = true;
+      const r = m.installed && !m.update ? await api.marketUninstall(m.id) : await api.marketInstall(m.id);
+      if (r.error) toast(r.error); else toast(`${m.name} ${m.installed && !m.update ? 'removed' : 'installed'}`);
+      await loadMarket(); renderPlugins();
+    };
+    actions.append(view, main);
+    card.append(head, desc, meta, actions);
+    list.append(card);
+  }
+}
+$('#marketSearch').oninput = renderMarket;
+let codeMod = null;
+async function showCode(m) {
+  codeMod = m;
+  $('#codeTitle').textContent = m.name;
+  $('#codeView').textContent = 'Loading…';
+  $('#codeInstall').classList.toggle('hidden', !!m.installed && !m.update);
+  $('#codeDlg').showModal();
+  const r = await api.marketSource(m.id);
+  $('#codeView').textContent = r.error || r.code;
+}
+$('#codeInstall').onclick = async () => {
+  const r = await api.marketInstall(codeMod.id);
+  toast(r.error || `${codeMod.name} installed`);
+  $('#codeDlg').close(); loadMarket(); renderPlugins();
+};
 
 // Task together
 $('#taskBtn').onclick = () => { if (!state.current) return toast('Pick or add a project first'); $('#taskDlg').showModal(); $('#taskText').focus(); };
