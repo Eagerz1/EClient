@@ -2,6 +2,7 @@
 const handlers = [];
 // Mock bridge so index.html can be previewed in a plain browser.
 const mockStore = { projects: [{ id: '1', name: 'my-site', type: 'cloud', path: '~/Documents/Duet/my-site' }, { id: '2', name: 'api-server', type: 'local', path: '~/code/api-server' }], current: '1' };
+const mockPlugins = [['concise','Concise replies','Asks both models to answer briefly.',true],['route','Smart routing','Sends short, simple messages to a lighter model.',true],['trim','Trim handoffs','Caps what the models pass to each other.',true],['lean-bg','Lean background','Skills only go to the main model.',true],['fresh','Fresh context','Starts a new conversation after 15 turns.',false]].map(([id,name,desc,on])=>({id,name,desc,on}));
 let mockCfg = { primary: 'codex', models: { codex: 'gpt-6-luna', claude: 'opus' }, background: true };
 const fire = ev => setTimeout(() => handlers.forEach(h => h(ev)), 0);
 const api = window.duet || {
@@ -13,7 +14,9 @@ const api = window.duet || {
   importProjects: async () => ({ ...mockStore, added: 0, found: 2 }), sync: async () => ({ ok: true }),
   send: async ({ agent, prompt }) => { fire({ agent, prompt, busy: true }); setTimeout(() => { fire({ agent, text: 'Sure. I will build the page and have Claude write the tests.\n\n@claude: write tests for src/debounce.js' }); fire({ agent, done: true }); fire({ agent: 'claude', prompt: 'write tests for src/debounce.js', from: 'codex', label: 'delegated', busy: true }); }, 300); return { ok: true }; },
   task: async () => ({}),
-  config: async patch => (mockCfg = { ...mockCfg, ...(patch || {}) }),
+  usage: async () => ({ today: { codex: { turns: 6, input: 18400, cached: 52000, output: 3900, routed: 2 }, claude: { turns: 3, input: 9100, cached: 30500, output: 2200, routed: 0 } }, week: {} }),
+  plugins: async () => mockPlugins.map(p => ({ ...p, on: (mockCfg.plugins || {})[p.id] ?? p.on })),
+  config: async patch => (mockCfg = { ...mockCfg, ...(patch || {}), plugins: { ...(mockCfg.plugins || {}), ...((patch || {}).plugins || {}) } }),
   onEvent: fn => handlers.push(fn),
 };
 
@@ -77,12 +80,14 @@ function renderConfig() {
 }
 
 api.onEvent(ev => {
+  if (ev.usage) { usage = ev.usage; renderUsage(); return; }
   if (ev.task === 'start') { state.taskRunning = true; $('#taskBar').innerHTML = ''; $('#taskBar').append(Object.assign(document.createElement('strong'), { textContent: 'Task: ' }), ev.text.slice(0, 140)); $('#taskBar').classList.remove('hidden'); renderBusy(); return; }
   if (ev.task === 'end') { state.taskRunning = false; $('#taskBar').classList.add('hidden'); renderBusy(); toast('Task finished: ' + ev.result); return; }
   const s = state[ev.agent];
   const where = logFor(ev.agent);
   if (ev.prompt !== undefined && ev.busy) {
     s.busy = true;
+    if (ev.routed || ev.fresh) add(where, 'note', [ev.routed && `Simple message, sent to ${ev.routed} to save usage`, ev.fresh && 'Started a fresh context to save usage'].filter(Boolean).join(' · '));
     if (ev.from) add(where, 'user relay', ev.prompt, { meta: `from ${LABEL[ev.from]}${ev.label ? ' · ' + ev.label : ''}`, from: ev.from });
     else if (ev.label) add(where, 'user', ev.prompt, { meta: ev.label });
     if (ev.agent === bg() && ev.from === main()) {
@@ -236,6 +241,47 @@ $('#customForm').onsubmit = async e => {
 $('#bgEnabled').onchange = async () => { await saveConfig({ background: $('#bgEnabled').checked }); renderPicker(); };
 $('#loginMain').onclick = () => api.login(pickerProvider);
 
+// Plugins & usage
+const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(Math.round(n));
+let usage = { today: {}, week: {} };
+function renderUsage() {
+  const t = usage.today, total = ['claude', 'codex'].reduce((n, a) => n + (t[a] ? t[a].input + t[a].output : 0), 0);
+  $('#usageBtn').textContent = `${fmt(total)} tokens today`;
+  const tbl = $('#usageTable');
+  tbl.innerHTML = '<div class="u-head"><span></span><span>Turns</span><span>New in</span><span>Cached</span><span>Out</span><span>Routed</span></div>';
+  for (const [label, d] of [['Today', usage.today], ['7 days', usage.week]]) for (const a of ['codex', 'claude']) {
+    const u = d[a] || { turns: 0, input: 0, cached: 0, output: 0, routed: 0, cost: 0 };
+    const row = document.createElement('div'); row.className = 'u-row';
+    const name = document.createElement('span'); name.innerHTML = `<span class="dot ${a}"></span> `; name.append(`${LABEL[a]} · ${label}`);
+    row.append(name, ...[u.turns, fmt(u.input), fmt(u.cached), fmt(u.output), u.routed].map(v => Object.assign(document.createElement('span'), { textContent: v })));
+    tbl.append(row);
+  }
+}
+async function renderPlugins() {
+  const list = $('#pluginList');
+  list.innerHTML = '';
+  const ps = await api.plugins();
+  $('#pluginCount').textContent = `${ps.filter(p => p.on).length}/${ps.length}`;
+  for (const p of ps) {
+    const row = document.createElement('div'); row.className = 'plugin';
+    const text = document.createElement('div');
+    text.append(Object.assign(document.createElement('strong'), { textContent: p.name }), Object.assign(document.createElement('p'), { textContent: p.desc }));
+    const sw = document.createElement('label'); sw.className = 'switch';
+    const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: p.on });
+    cb.onchange = async () => { state.config = await api.config({ plugins: { [p.id]: cb.checked } }); renderPlugins(); };
+    sw.append(cb, document.createElement('span'));
+    row.append(text, sw);
+    list.append(row);
+  }
+}
+$('#pluginsBtn').onclick = $('#usageBtn').onclick = async () => {
+  $('#lightClaude').value = (state.config.lightModels || {}).claude || '';
+  $('#lightCodex').value = (state.config.lightModels || {}).codex || '';
+  usage = await api.usage(); renderUsage(); await renderPlugins();
+  $('#pluginsDlg').showModal();
+};
+for (const [id, a] of [['#lightClaude', 'claude'], ['#lightCodex', 'codex']]) $(id).onchange = async () => { state.config = await api.config({ lightModels: { [a]: $(id).value.trim() } }); };
+
 // Task together
 $('#taskBtn').onclick = () => { if (!state.current) return toast('Pick or add a project first'); $('#taskDlg').showModal(); $('#taskText').focus(); };
 $('#startTask').onclick = async () => {
@@ -332,5 +378,5 @@ async function refreshStatus() {
   if (warn.length && !refreshStatus.shown) { refreshStatus.shown = true; toast(warn.join(' · ') + '. Open the model picker to sign in.'); }
 }
 
-(async () => { state.config = await api.config(); renderConfig(); clearLogs(); renderBusy(); renderProjects(await api.projects()); refreshStatus(); loadSkills(); })();
+(async () => { state.config = await api.config(); renderConfig(); clearLogs(); renderBusy(); renderProjects(await api.projects()); refreshStatus(); loadSkills(); usage = await api.usage(); renderUsage(); renderPlugins(); })();
 window.addEventListener('focus', refreshStatus);

@@ -20,7 +20,7 @@ jobs:
         with: { name: Duet-Setup, path: duet/dist/*.exe }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: duet-v0.4.0-${{ github.run_number }}
+          tag_name: duet-v0.5.0-${{ github.run_number }}
           name: Duet ${{ github.run_number }}
           prerelease: true
           files: duet/dist/*.exe

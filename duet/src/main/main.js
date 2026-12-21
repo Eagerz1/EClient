@@ -9,6 +9,7 @@ const { AGENTS, buildArgs, parseLine, handoffPrompt } = require('../core/agents'
 const { loadSkills, withSkills } = require('../core/skills');
 const collab = require('../core/collab');
 const P = require('../core/projects');
+const plugins = require('../core/plugins');
 
 const isWin = process.platform === 'win32';
 const HOME = os.homedir();
@@ -21,7 +22,9 @@ let autoMessages = true;            // forward "@other:" messages automatically
 let hops = 0;
 const MAX_HOPS = 8;
 let task = null;                    // { stop: bool }
-let config = { primary: 'codex', models: { claude: '', codex: '' }, background: true };
+let config = { primary: 'codex', models: { claude: '', codex: '' }, background: true, plugins: {}, lightModels: { claude: 'haiku', codex: '' } };
+const turns = {};                   // session key -> turns
+const lastReply = {};
 
 const project = () => store.projects.find(p => p.id === store.current) || null;
 const cwd = () => (project() && project().path) || HOME;
@@ -31,7 +34,8 @@ const save = () => P.saveStore(storeFile, store);
 function create() {
   storeFile = path.join(app.getPath('userData'), 'projects.json');
   store = P.loadStore(storeFile);
-  if (store.config) config = { ...config, ...store.config, models: { ...config.models, ...(store.config.models || {}) } };
+  if (store.config) config = { ...config, ...store.config, models: { ...config.models, ...(store.config.models || {}) }, lightModels: { ...config.lightModels, ...(store.config.lightModels || {}) } };
+  store.usage = store.usage || {};
   win = new BrowserWindow({
     width: 1320, height: 840, minWidth: 960, minHeight: 600, backgroundColor: '#0e0e10',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -51,12 +55,17 @@ function runAgent(agent, prompt, { from, label } = {}) {
   return new Promise(resolve => {
     if (running[agent]) return resolve({ error: `${AGENTS[agent].label} is busy` });
     const key = `${store.current}:${agent}`;
-    const chosen = loadSkills(HOME, cwd()).filter(s => skillIds.includes(s.id));
     const role = agent === config.primary ? 'main' : 'background';
-    const full = withSkills(`${collab.preamble(agent, role)}\n\n${prompt}`, chosen);
-    emit({ agent, role, prompt, from, label, busy: true });
+    const ctx = plugins.applyPlugins({
+      agent, role, prompt, model: config.models[agent], handoff: !!from, sessionId: sessions[key],
+      turns: turns[key] || 0, lastReply: lastReply[key], settings: config,
+      skills: loadSkills(HOME, cwd()).filter(s => skillIds.includes(s.id)),
+    });
+    if (ctx.resetSession) { delete sessions[key]; turns[key] = 0; }
+    const full = withSkills(`${collab.preamble(agent, role)}\n\n${ctx.prompt}`, ctx.skills);
+    emit({ agent, role, prompt, from, label, busy: true, model: ctx.model, routed: ctx.routed, fresh: ctx.resetSession });
     let child;
-    try { child = spawn(AGENTS[agent].bin, buildArgs(agent, full, sessions[key], config.models[agent]), { cwd: cwd(), shell: isWin, env: process.env }); }
+    try { child = spawn(AGENTS[agent].bin, buildArgs(agent, full, ctx.sessionId, ctx.model), { cwd: cwd(), shell: isWin, env: process.env }); }
     catch (e) { emit({ agent, done: true, error: e.message }); return resolve({ error: e.message }); }
     running[agent] = child;
     let last = '', errText = '', failed = null;
@@ -66,11 +75,14 @@ function runAgent(agent, prompt, { from, label } = {}) {
       if (ev.sessionId) sessions[key] = ev.sessionId;
       if (ev.text) { last = ev.text; emit({ agent, text: ev.text }); }
       if (ev.error) failed = ev.error;
+      if (ev.usage) recordUsage(agent, ev.usage, ctx.routed);
     });
     child.stderr.on('data', d => { errText += d; });
     child.on('error', e => { failed = e.code === 'ENOENT' ? `${AGENTS[agent].bin} is not installed` : e.message; });
     child.on('close', code => {
       delete running[agent];
+      turns[key] = (turns[key] || 0) + 1;
+      if (last) lastReply[key] = last;
       const error = failed || (code ? errText.trim().split('\n').slice(-3).join('\n') || `exited ${code}` : null);
       emit({ agent, done: true, error });
       resolve(error ? { error, text: last } : { text: last });
@@ -78,6 +90,28 @@ function runAgent(agent, prompt, { from, label } = {}) {
     });
   });
 }
+
+const today = () => new Date().toISOString().slice(0, 10);
+function recordUsage(agent, u, routed) {
+  const d = (store.usage[today()] = store.usage[today()] || {});
+  const a = (d[agent] = d[agent] || { input: 0, cached: 0, output: 0, cost: 0, turns: 0, routed: 0 });
+  a.input += u.input; a.cached += u.cached; a.output += u.output; a.cost += u.cost; a.turns++; if (routed) a.routed++;
+  const days = Object.keys(store.usage).sort();
+  while (days.length > 30) delete store.usage[days.shift()];
+  save();
+  emit({ usage: usageSummary() });
+}
+function usageSummary() {
+  const sum = { today: store.usage[today()] || {}, week: {} };
+  const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  for (const [day, d] of Object.entries(store.usage)) if (day >= since) for (const [agent, a] of Object.entries(d)) {
+    const w = (sum.week[agent] = sum.week[agent] || { input: 0, cached: 0, output: 0, cost: 0, turns: 0, routed: 0 });
+    for (const k in w) w[k] += a[k] || 0;
+  }
+  return sum;
+}
+ipcMain.handle('usage', () => usageSummary());
+ipcMain.handle('plugins', () => plugins.describe(config));
 
 // Main agent delegates with "@other: …"; the background agent's reply always goes back to the main agent.
 async function forward(fromAgent, text) {
@@ -95,7 +129,7 @@ async function forward(fromAgent, text) {
 
 ipcMain.handle('config', (_e, patch) => {
   if (patch) {
-    config = { ...config, ...patch, models: { ...config.models, ...(patch.models || {}) } };
+    config = { ...config, ...patch, models: { ...config.models, ...(patch.models || {}) }, plugins: { ...config.plugins, ...(patch.plugins || {}) }, lightModels: { ...config.lightModels, ...(patch.lightModels || {}) } };
     store.config = config; save();
   }
   return config;
@@ -132,7 +166,7 @@ ipcMain.handle('send', (_e, { agent, prompt, handoff }) => {
 });
 
 ipcMain.handle('stop', () => { if (task) task.stop = true; Object.values(running).forEach(c => c.kill()); });
-ipcMain.handle('reset', (_e, agent) => { delete sessions[`${store.current}:${agent}`]; });
+ipcMain.handle('reset', (_e, agent) => { const k = `${store.current}:${agent}`; delete sessions[k]; delete turns[k]; });
 
 // Task together: lead works, reviewer checks, repeat until APPROVED or out of rounds.
 ipcMain.handle('task', async (_e, { text, lead, rounds = 3 }) => {

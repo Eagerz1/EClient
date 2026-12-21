@@ -128,3 +128,18 @@ button.link:hover { background: none; }
 .switch span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; background: var(--text); border-radius: 3px; transition: transform .12s; }
 .switch input:checked + span { background: var(--codex); }
 .switch input:checked + span::after { transform: translateX(12px); }
+.plugin-list { border: 1px solid var(--border); border-radius: 6px; }
+.plugin { display: flex; align-items: center; gap: 16px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.plugin:last-child { border-bottom: 0; }
+.plugin > div { flex: 1; }
+.plugin p { margin: 2px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.plugin .switch { flex: none; }
+.grow { flex: 1; }
+.light-models .picker-label, dialog > .picker-label { padding-left: 0; }
+.usage-table { border: 1px solid var(--border); border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.u-head, .u-row { display: grid; grid-template-columns: 2.2fr repeat(5, 1fr); padding: 6px 10px; gap: 6px; }
+.u-head { color: var(--muted); border-bottom: 1px solid var(--border); }
+.u-row span:not(:first-child), .u-head span:not(:first-child) { text-align: right; }
+.u-row:nth-child(4) { border-top: 1px solid var(--border); }
+.usage-chip { color: var(--muted); font-variant-numeric: tabular-nums; }
+#pluginsDlg { width: min(680px, 92vw); }

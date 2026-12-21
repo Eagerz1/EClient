@@ -34,13 +34,20 @@ function parseLine(agent, line) {
       const text = ev.message.content.filter(c => c.type === 'text').map(c => c.text).join('');
       return text ? { text } : null;
     }
-    if (ev.type === 'result') return { done: true, sessionId: ev.session_id, error: ev.is_error ? (ev.result || 'error') : undefined };
+    if (ev.type === 'result') {
+      const u = ev.usage || {};
+      return { done: true, sessionId: ev.session_id, error: ev.is_error ? (ev.result || 'error') : undefined,
+        usage: { input: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), cached: u.cache_read_input_tokens || 0, output: u.output_tokens || 0, cost: ev.total_cost_usd || 0 } };
+    }
     return null;
   }
   if (agent === 'codex') {
     if (ev.type === 'thread.started') return { sessionId: ev.thread_id };
     if (ev.type === 'item.completed' && ev.item && ev.item.type === 'agent_message') return { text: ev.item.text };
-    if (ev.type === 'turn.completed') return { done: true };
+    if (ev.type === 'turn.completed') {
+      const u = ev.usage || {};
+      return { done: true, usage: { input: (u.input_tokens || 0) - (u.cached_input_tokens || 0), cached: u.cached_input_tokens || 0, output: u.output_tokens || 0, cost: 0 } };
+    }
     if (ev.type === 'turn.failed' || ev.type === 'error') return { done: true, error: (ev.error && ev.error.message) || ev.message || 'error' };
     return null;
   }

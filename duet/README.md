@@ -4,6 +4,7 @@ Claude and ChatGPT side by side in one desktop app, handing work to each other.
 
 ![screenshot](screenshot.png)
 ![model picker](screenshot-models.png)
+![plugins](screenshot-plugins.png)
 
 ## Setup
 1. Install the official CLIs (they hold your subscription sign-in):
@@ -14,6 +15,10 @@ Claude and ChatGPT side by side in one desktop app, handing work to each other.
    account and "Sign in with ChatGPT" (Plus/Pro). Duet never sees your password or tokens.
 
 ## Features
+- **Usage-saving plugins** (Plugins button; usage meter in the top bar):
+  Concise replies, Smart routing (simple messages go to a light model such as Haiku), Trim handoffs (caps text passed
+  between models), Lean background (skills only go to the main model) and Fresh context (off by default; starts a new
+  conversation after 15 turns). Token usage per model is tracked for today and the last 7 days.
 - **One chat, background helper:** chat with your main model (ChatGPT or Claude, any model name, e.g. `gpt-6-luna` or
   `opus`, set under **Models**). The other runs in a background panel: the main model hands it work with `@claude:` /
   `@chatgpt:` and its reply comes back into the chat automatically. **Send to …** hands it work yourself.
