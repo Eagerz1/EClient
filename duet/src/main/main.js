@@ -21,6 +21,7 @@ let autoMessages = true;            // forward "@other:" messages automatically
 let hops = 0;
 const MAX_HOPS = 8;
 let task = null;                    // { stop: bool }
+let config = { primary: 'codex', models: { claude: '', codex: '' }, background: true };
 
 const project = () => store.projects.find(p => p.id === store.current) || null;
 const cwd = () => (project() && project().path) || HOME;
@@ -30,6 +31,7 @@ const save = () => P.saveStore(storeFile, store);
 function create() {
   storeFile = path.join(app.getPath('userData'), 'projects.json');
   store = P.loadStore(storeFile);
+  if (store.config) config = { ...config, ...store.config, models: { ...config.models, ...(store.config.models || {}) } };
   win = new BrowserWindow({
     width: 1320, height: 840, minWidth: 960, minHeight: 600, backgroundColor: '#0e0e10',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -50,10 +52,11 @@ function runAgent(agent, prompt, { from, label } = {}) {
     if (running[agent]) return resolve({ error: `${AGENTS[agent].label} is busy` });
     const key = `${store.current}:${agent}`;
     const chosen = loadSkills(HOME, cwd()).filter(s => skillIds.includes(s.id));
-    const full = withSkills(`${collab.preamble(agent)}\n\n${prompt}`, chosen);
-    emit({ agent, prompt, from, label, busy: true });
+    const role = agent === config.primary ? 'main' : 'background';
+    const full = withSkills(`${collab.preamble(agent, role)}\n\n${prompt}`, chosen);
+    emit({ agent, role, prompt, from, label, busy: true });
     let child;
-    try { child = spawn(AGENTS[agent].bin, buildArgs(agent, full, sessions[key]), { cwd: cwd(), shell: isWin, env: process.env }); }
+    try { child = spawn(AGENTS[agent].bin, buildArgs(agent, full, sessions[key], config.models[agent]), { cwd: cwd(), shell: isWin, env: process.env }); }
     catch (e) { emit({ agent, done: true, error: e.message }); return resolve({ error: e.message }); }
     running[agent] = child;
     let last = '', errText = '', failed = null;
@@ -76,15 +79,27 @@ function runAgent(agent, prompt, { from, label } = {}) {
   });
 }
 
-// Deliver "@other: …" messages written by an agent to the other agent.
+// Main agent delegates with "@other: …"; the background agent's reply always goes back to the main agent.
 async function forward(fromAgent, text) {
   if (!autoMessages || hops >= MAX_HOPS) return;
   const to = collab.OTHER[fromAgent];
-  const msgs = collab.extractMessages(text, to);
-  if (!msgs.length) return;
   hops++;
-  await runAgent(to, `${collab.LABEL[fromAgent]} sent you this:\n${msgs.join('\n\n')}\n\nReply to them with "@${fromAgent === 'claude' ? 'claude' : 'chatgpt'}:" if they need an answer.`, { from: fromAgent, label: 'message' });
+  if (fromAgent === config.primary) {
+    if (!config.background) return;
+    const msgs = collab.extractMessages(text, to);
+    if (msgs.length) await runAgent(to, msgs.join('\n\n'), { from: fromAgent, label: 'delegated' });
+  } else {
+    await runAgent(to, `${collab.LABEL[fromAgent]} (background) finished:\n${text}\n\nContinue helping the user with this.`, { from: fromAgent, label: 'background result' });
+  }
 }
+
+ipcMain.handle('config', (_e, patch) => {
+  if (patch) {
+    config = { ...config, ...patch, models: { ...config.models, ...(patch.models || {}) } };
+    store.config = config; save();
+  }
+  return config;
+});
 
 ipcMain.handle('status', async () => {
   const [claude, codex] = await Promise.all([run('claude', ['--version']), run('codex', ['--version'])]);

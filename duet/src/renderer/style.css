@@ -74,3 +74,22 @@ select { background: var(--surface); color: var(--text); border: 1px solid var(-
 .msg.relay[data-from="codex"] { --from: var(--codex); }
 .err { color: #ffb3b5; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 8px 14px; font-size: 13px; }
+.body { flex: 1; display: flex; min-height: 0; }
+.chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.chat .log, .chat .composer { width: 100%; max-width: 860px; margin: 0 auto; }
+.chat .log { padding: 24px 20px; }
+.chat .composer { border-top: 0; padding: 0 20px 20px; }
+.chat .composer textarea { padding: 12px; }
+.bg { width: 380px; border-left: 1px solid var(--border); display: flex; flex-direction: column; background: var(--surface); }
+.bg .log { padding: 12px; font-size: 13px; }
+.bg .msg { background: var(--bg); }
+.bg-foot { padding: 10px 12px; border-top: 1px solid var(--border); }
+.msg .who { font-weight: 600; margin-right: 6px; }
+.msg[data-agent="claude"] .who { color: var(--claude); }
+.msg[data-agent="codex"] .who { color: var(--codex); }
+.chip { color: var(--muted); }
+.field.col { flex-direction: column; align-items: stretch; gap: 4px; }
+#bgBtn.on { border-color: var(--text); }
+#bgBtn.working .count { color: var(--claude); }
+.msg.note { border: 0; background: none; padding: 0 2px; color: var(--muted); font-size: 12px; }
+.check { color: var(--text); font-size: 13px; } .check input { width: auto; margin: 0; }

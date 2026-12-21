@@ -7,16 +7,19 @@ const AGENTS = {
   codex: { label: 'ChatGPT', bin: 'codex', loginArgs: ['login'] }, // opens the ChatGPT sign-in page
 };
 
-function buildArgs(agent, prompt, sessionId) {
+function buildArgs(agent, prompt, sessionId, model) {
+  model = (model || '').trim();
   if (agent === 'claude') {
     const a = ['-p', prompt, '--output-format', 'stream-json', '--verbose'];
+    if (model) a.push('--model', model);
     if (sessionId) a.push('--resume', sessionId);
     return a;
   }
   if (agent === 'codex') {
+    const m = model ? ['-m', model] : [];
     return sessionId
-      ? ['exec', '--json', 'resume', sessionId, prompt]
-      : ['exec', '--json', prompt];
+      ? ['exec', '--json', ...m, 'resume', sessionId, prompt]
+      : ['exec', '--json', ...m, prompt];
   }
   throw new Error('unknown agent ' + agent);
 }

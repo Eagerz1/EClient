@@ -2,6 +2,7 @@
 const handlers = [];
 // Mock bridge so index.html can be previewed in a plain browser.
 const mockStore = { projects: [{ id: '1', name: 'my-site', type: 'cloud', path: '~/Documents/Duet/my-site' }, { id: '2', name: 'api-server', type: 'local', path: '~/code/api-server' }], current: '1' };
+let mockCfg = { primary: 'codex', models: { codex: 'gpt-6-luna', claude: 'opus' }, background: true };
 const fire = ev => setTimeout(() => handlers.forEach(h => h(ev)), 0);
 const api = window.duet || {
   status: async () => ({ claude: { installed: true }, codex: { installed: true, signedIn: true } }),
@@ -10,8 +11,9 @@ const api = window.duet || {
   projects: async () => mockStore, selectProject: async id => (mockStore.current = id, mockStore),
   addLocal: async () => mockStore, addCloud: async () => mockStore, removeProject: async () => mockStore,
   importProjects: async () => ({ ...mockStore, added: 0, found: 2 }), sync: async () => ({ ok: true }),
-  send: async ({ agent, prompt }) => { fire({ agent, prompt, busy: true }); setTimeout(() => { fire({ agent, text: 'Done. @chatgpt: can you add tests for this?' }); fire({ agent, done: true }); }, 300); return { ok: true }; },
+  send: async ({ agent, prompt }) => { fire({ agent, prompt, busy: true }); setTimeout(() => { fire({ agent, text: 'Sure. I will build the page and have Claude write the tests.\n\n@claude: write tests for src/debounce.js' }); fire({ agent, done: true }); fire({ agent: 'claude', prompt: 'write tests for src/debounce.js', from: 'codex', label: 'delegated', busy: true }); }, 300); return { ok: true }; },
   task: async () => ({}),
+  config: async patch => (mockCfg = { ...mockCfg, ...(patch || {}) }),
   onEvent: fn => handlers.push(fn),
 };
 
@@ -20,89 +22,137 @@ const LABEL = { claude: 'Claude', codex: 'ChatGPT' };
 const state = {
   claude: { busy: false, last: '' }, codex: { busy: false, last: '' },
   skills: [], enabled: new Set(JSON.parse(localStorage.getItem('skills') || '[]')),
-  auto: localStorage.getItem('auto') !== 'off', projects: [], current: null, taskRunning: false,
+  projects: [], current: null, taskRunning: false,
+  config: { primary: 'codex', models: { claude: '', codex: '' }, background: true },
 };
 const $ = s => document.querySelector(s);
-const pane = a => document.querySelector(`.pane[data-agent="${a}"]`);
-const el = (a, sel) => pane(a).querySelector(sel);
+const main = () => state.config.primary;
+const bg = () => OTHER[state.config.primary];
 
 function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 3500); }
 
-function add(agent, cls, text, meta, from) {
-  const log = el(agent, '[data-log]');
+function add(logSel, cls, text, { meta, agent, from } = {}) {
+  const log = $(logSel);
   log.querySelector('.empty')?.remove();
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
   if (from) div.dataset.from = from;
-  if (meta) { const m = document.createElement('span'); m.className = 'meta'; m.textContent = meta; div.append(m); }
+  if (agent) div.dataset.agent = agent;
+  if (meta || agent) {
+    const m = document.createElement('span'); m.className = 'meta';
+    if (agent) m.append(Object.assign(document.createElement('span'), { className: 'who', textContent: LABEL[agent] + (state.config.models[agent] ? ' · ' + state.config.models[agent] : '') }));
+    if (meta) m.append(meta);
+    div.append(m);
+  }
   div.append(document.createTextNode(text));
   log.append(div);
   log.scrollTop = log.scrollHeight;
 }
+const logFor = agent => agent === main() ? '#log' : '#bgLog';
 
-function clearLog(agent) { el(agent, '[data-log]').innerHTML = `<div class="empty">Ask ${LABEL[agent]} something, send it work from ${LABEL[OTHER[agent]]}, or start a task together.</div>`; }
+function clearLogs() {
+  $('#log').innerHTML = `<div class="empty">Chat with ${LABEL[main()]}. ${LABEL[bg()]} runs in the background and picks up work ${LABEL[main()]} hands it.</div>`;
+  $('#bgLog').innerHTML = `<div class="empty">Nothing running in the background yet.</div>`;
+}
 
-function setBusy(agent, busy) {
-  state[agent].busy = busy;
-  el(agent, 'button[type=submit]').disabled = busy;
-  el(agent, '[data-status]').textContent = busy ? 'working…' : el(agent, '[data-status]').dataset.idle || '';
-  $('#stopAll').classList.toggle('hidden', !(state.claude.busy || state.codex.busy || state.taskRunning));
+function renderBusy() {
+  const m = state[main()].busy, b = state[bg()].busy;
+  $('#sendBtn').disabled = m;
+  $('#mainStatus').textContent = m ? `${LABEL[main()]} is working…` : '';
+  $('#bgStatus').textContent = b ? 'working…' : 'idle';
+  $('#bgState').textContent = b ? '· working' : '';
+  $('#bgBtn').classList.toggle('working', b);
+  $('#stopAll').classList.toggle('hidden', !(m || b || state.taskRunning));
+}
+
+function renderConfig() {
+  const c = state.config;
+  $('#modelChip').textContent = `${LABEL[c.primary]} · ${c.models[c.primary] || 'default model'}`;
+  $('#bgName').textContent = $('#bgTitle').textContent = LABEL[bg()];
+  $('#input').placeholder = `Message ${LABEL[c.primary]}…`;
+  $('#sendBg').textContent = `Send to ${LABEL[bg()]}`;
+  $('#taskLead').value = c.primary;
+  $('#bgBtn').classList.toggle('hidden', !c.background);
 }
 
 api.onEvent(ev => {
-  if (ev.task === 'start') { state.taskRunning = true; $('#taskBar').innerHTML = ''; $('#taskBar').append(Object.assign(document.createElement('strong'), { textContent: 'Task: ' }), ev.text.slice(0, 140)); $('#taskBar').classList.remove('hidden'); return; }
-  if (ev.task === 'end') { state.taskRunning = false; $('#taskBar').classList.add('hidden'); setBusy('claude', state.claude.busy); toast('Task finished: ' + ev.result); return; }
+  if (ev.task === 'start') { state.taskRunning = true; $('#taskBar').innerHTML = ''; $('#taskBar').append(Object.assign(document.createElement('strong'), { textContent: 'Task: ' }), ev.text.slice(0, 140)); $('#taskBar').classList.remove('hidden'); renderBusy(); return; }
+  if (ev.task === 'end') { state.taskRunning = false; $('#taskBar').classList.add('hidden'); renderBusy(); toast('Task finished: ' + ev.result); return; }
   const s = state[ev.agent];
+  const where = logFor(ev.agent);
   if (ev.prompt !== undefined && ev.busy) {
-    if (ev.from) add(ev.agent, 'user relay', ev.prompt, `From ${LABEL[ev.from]}${ev.label ? ' · ' + ev.label : ''}`, ev.from);
-    else if (ev.label) add(ev.agent, 'user', ev.prompt, ev.label);
-    setBusy(ev.agent, true);
+    s.busy = true;
+    if (ev.from) add(where, 'user relay', ev.prompt, { meta: `from ${LABEL[ev.from]}${ev.label ? ' · ' + ev.label : ''}`, from: ev.from });
+    else if (ev.label) add(where, 'user', ev.prompt, { meta: ev.label });
+    if (ev.agent === bg() && ev.from === main()) {
+      add('#log', 'note', `Handed to ${LABEL[bg()]} in the background`, {});
+      if (!localStorage.getItem('bgSeen')) { $('#bgPanel').classList.remove('hidden'); localStorage.setItem('bgSeen', '1'); }
+    }
   }
-  if (ev.text) { s.last = ev.text; add(ev.agent, '', ev.text); }
-  if (ev.done) { if (ev.error) add(ev.agent, 'error', ev.error); setBusy(ev.agent, false); }
+  if (ev.text) { s.last = ev.text; add(where, '', ev.text, { agent: ev.agent }); }
+  if (ev.done) { s.busy = false; if (ev.error) add(where, 'error', ev.error); }
+  renderBusy();
 });
 
 async function send(agent, prompt, handoff) {
-  if (state[agent].busy) return;
-  if (!handoff) add(agent, 'user', prompt);
+  if (state[agent].busy) return toast(`${LABEL[agent]} is still working`);
+  if (!handoff) add(logFor(agent), 'user', prompt);
   const r = await api.send({ agent, prompt, handoff });
-  if (r && r.error) add(agent, 'error', r.error);
+  if (r && r.error) add(logFor(agent), 'error', r.error);
 }
 
-for (const agent of ['claude', 'codex']) {
-  clearLog(agent);
-  const input = el(agent, '[data-input]');
-  el(agent, '[data-form]').addEventListener('submit', e => {
-    e.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = '';
-    send(agent, text);
-  });
-  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); el(agent, '[data-form]').requestSubmit(); } });
-  el(agent, '[data-login]').onclick = () => api.login(agent);
-  el(agent, '[data-new]').onclick = () => { api.reset(agent); state[agent].last = ''; clearLog(agent); };
-  el(agent, '[data-handoff]').onclick = () => openHandoff(agent);
-}
+clearLogs();
+$('#composer').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = $('#input').value.trim();
+  if (!text) return;
+  $('#input').value = '';
+  send(main(), text);
+});
+$('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#composer').requestSubmit(); } });
 
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
-// Send work / prompts across
-let handoffFrom = null;
-function openHandoff(from) {
-  handoffFrom = from;
-  $('#handoffTitle').textContent = `Send to ${LABEL[OTHER[from]]}`;
-  $('#handoffWork').value = state[from].last || el(from, '[data-input]').value;
-  $('#handoffWork').placeholder = `A prompt, or ${LABEL[from]}'s work`;
+// Background panel
+$('#bgBtn').onclick = () => $('#bgPanel').classList.toggle('hidden');
+$('#bgClose').onclick = () => $('#bgPanel').classList.add('hidden');
+$('#sendBg').onclick = () => {
+  $('#handoffTitle').textContent = `Send to ${LABEL[bg()]} in the background`;
+  $('#handoffWork').value = $('#input').value.trim() || state[main()].last;
   $('#handoffNote').value = '';
   $('#handoffDlg').showModal();
-}
+};
 $('#doHandoff').onclick = () => {
   const work = $('#handoffWork').value.trim();
   if (!work) return;
   $('#handoffDlg').close();
-  send(OTHER[handoffFrom], $('#handoffNote').value.trim(), { from: handoffFrom, work });
+  $('#input').value = '';
+  $('#bgPanel').classList.remove('hidden');
+  send(bg(), $('#handoffNote').value.trim(), { from: main(), work });
 };
+
+// Models
+$('#modelChip').onclick = $('#settingsBtn').onclick = () => {
+  const c = state.config;
+  $('#primarySel').value = c.primary; $('#codexModel').value = c.models.codex; $('#claudeModel').value = c.models.claude;
+  $('#bgEnabled').checked = c.background;
+  $('#settingsDlg').showModal();
+};
+$('#saveSettings').onclick = async () => {
+  const before = main();
+  state.config = await api.config({ primary: $('#primarySel').value, background: $('#bgEnabled').checked,
+    models: { codex: $('#codexModel').value.trim(), claude: $('#claudeModel').value.trim() } });
+  localStorage.setItem('codexModels', JSON.stringify([...new Set([state.config.models.codex, ...JSON.parse(localStorage.getItem('codexModels') || '[]')].filter(Boolean))].slice(0, 8)));
+  $('#settingsDlg').close();
+  renderConfig(); renderCodexModels();
+  if (before !== main()) clearLogs();
+};
+$('#loginCodex').onclick = () => api.login('codex');
+$('#loginClaude').onclick = () => api.login('claude');
+function renderCodexModels() {
+  $('#codexModels').innerHTML = '';
+  for (const m of JSON.parse(localStorage.getItem('codexModels') || '[]')) $('#codexModels').append(Object.assign(document.createElement('option'), { value: m }));
+}
 
 // Task together
 $('#taskBtn').onclick = () => { if (!state.current) return toast('Pick or add a project first'); $('#taskDlg').showModal(); $('#taskText').focus(); };
@@ -111,13 +161,11 @@ $('#startTask').onclick = async () => {
   if (!text) return;
   $('#taskDlg').close();
   $('#taskText').value = '';
+  $('#bgPanel').classList.remove('hidden');
   const r = await api.task({ text, lead: $('#taskLead').value, rounds: +$('#taskRounds').value });
   if (r && r.error) toast(r.error);
 };
 $('#stopAll').onclick = () => api.stop();
-
-function renderAuto() { $('#autoBtn').textContent = 'Agent messages: ' + (state.auto ? 'on' : 'off'); $('#autoBtn').classList.toggle('on', state.auto); api.setAuto(state.auto); }
-$('#autoBtn').onclick = () => { state.auto = !state.auto; localStorage.setItem('auto', state.auto ? 'on' : 'off'); renderAuto(); };
 
 // Projects
 function renderProjects(data) {
@@ -133,7 +181,7 @@ function renderProjects(data) {
     const tag = Object.assign(document.createElement('span'), { className: 'tag', textContent: p.type === 'cloud' ? 'cloud' : 'local' });
     const x = Object.assign(document.createElement('button'), { className: 'x', textContent: '×', title: 'Remove from list (files are kept)' });
     x.onclick = async e => { e.stopPropagation(); renderProjects(await api.removeProject(p.id)); };
-    row.onclick = async () => { renderProjects(await api.selectProject(p.id)); ['claude', 'codex'].forEach(clearLog); loadSkills(); };
+    row.onclick = async () => { renderProjects(await api.selectProject(p.id)); clearLogs(); loadSkills(); };
     row.append(name, tag, x);
     list.append(row);
   }
@@ -194,13 +242,12 @@ $('#reloadSkills').onclick = loadSkills;
 
 async function refreshStatus() {
   const st = await api.status();
-  const label = { claude: st.claude.installed ? 'ready' : 'Claude Code not installed', codex: !st.codex.installed ? 'Codex CLI not installed' : st.codex.signedIn ? 'signed in' : 'not signed in' };
-  for (const a of ['claude', 'codex']) {
-    const s = el(a, '[data-status]');
-    s.dataset.idle = label[a];
-    if (!state[a].busy) s.textContent = label[a];
-  }
+  const warn = [];
+  if (!st.claude.installed) warn.push('Claude Code is not installed');
+  if (!st.codex.installed) warn.push('Codex CLI is not installed');
+  else if (!st.codex.signedIn) warn.push('ChatGPT is not signed in');
+  if (warn.length && !refreshStatus.shown) { refreshStatus.shown = true; toast(warn.join(' · ') + '. See Models → sign in.'); }
 }
 
-(async () => { renderProjects(await api.projects()); renderAuto(); refreshStatus(); loadSkills(); })();
+(async () => { state.config = await api.config(); renderConfig(); renderCodexModels(); clearLogs(); renderBusy(); renderProjects(await api.projects()); refreshStatus(); loadSkills(); })();
 window.addEventListener('focus', refreshStatus);

@@ -5,11 +5,16 @@ const LABEL = { claude: 'Claude', codex: 'ChatGPT' };
 const HANDLE = { claude: '@claude', codex: '@chatgpt' };
 const OTHER = { claude: 'codex', codex: 'claude' };
 
-function preamble(agent) {
+// role: 'main' (talks to the user, can delegate) or 'background' (works for the main agent).
+function preamble(agent, role = 'main') {
   const other = OTHER[agent];
-  return `You are ${LABEL[agent]}, working in the same project as ${LABEL[other]}. ` +
-    `To send ${LABEL[other]} a prompt or reply, write a line starting with "${HANDLE[other]}:" followed by the message ` +
-    `(it may continue on the following lines until a blank line). Only do this when you really need them.`;
+  if (role === 'background') {
+    return `You are ${LABEL[agent]}, running in the background for ${LABEL[other]}, which is chatting with the user in the same project. ` +
+      `Do what ${LABEL[other]} asks. Your whole reply is sent back to ${LABEL[other]} automatically, so keep it focused on the result.`;
+  }
+  return `You are ${LABEL[agent]}, chatting with the user. ${LABEL[other]} runs in the background in the same project and can work in parallel. ` +
+    `To hand it a task or question, write a line starting with "${HANDLE[other]}:" followed by the request ` +
+    `(it may continue on the following lines until a blank line). Its reply comes back to you. Delegate only when it helps.`;
 }
 
 // Pull "@chatgpt: …" / "@claude: …" messages out of a reply, addressed to `to`.

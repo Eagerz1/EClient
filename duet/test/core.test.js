@@ -36,3 +36,9 @@ test('imports claude and codex skills', () => {
   assert.deepStrictEqual(s.map(x => x.id).sort(), ['claude:review', 'codex:tests']);
   assert.match(withSkills('do it', s), /Skill: review[\s\S]*Be strict[\s\S]*do it/);
 });
+
+test('passes chosen model', () => {
+  assert.deepStrictEqual(buildArgs('claude', 'hi', null, 'opus').slice(-2), ['--model', 'opus']);
+  assert.deepStrictEqual(buildArgs('codex', 'hi', 't', 'gpt-6-luna'), ['exec', '--json', '-m', 'gpt-6-luna', 'resume', 't', 'hi']);
+  assert.deepStrictEqual(buildArgs('codex', 'hi', null, ''), ['exec', '--json', 'hi']);
+});

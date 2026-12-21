@@ -13,11 +13,11 @@ Claude and ChatGPT side by side in one desktop app, handing work to each other.
    account and "Sign in with ChatGPT" (Plus/Pro). Duet never sees your password or tokens.
 
 ## Features
+- **One chat, background helper:** chat with your main model (ChatGPT or Claude, any model name, e.g. `gpt-6-luna` or
+  `opus`, set under **Models**). The other runs in a background panel: the main model hands it work with `@claude:` /
+  `@chatgpt:` and its reply comes back into the chat automatically. **Send to …** hands it work yourself.
 - **Task together:** give a task, pick a lead. The lead does it, the other agent reviews; they go back and forth
   until the reviewer replies `APPROVED` or the rounds run out.
-- **Agents message each other:** either agent can write `@chatgpt: …` or `@claude: …` in a reply and Duet delivers it
-  to the other one, whose answer can reply back (up to 8 hops per message you send). Toggle with "Agent messages".
-- **Send to …:** pass a prompt or the last reply to the other agent, with an optional instruction.
 - **Projects:** local folders, or cloud projects (a git repo cloned to `Documents/Duet`; **Sync** pulls, commits and pushes).
 - **Import projects** from T3 Code (`~/.t3/userdata/state.sqlite`), Claude Code (`~/.claude.json`, `~/.claude/projects`)
   and Codex (`~/.codex/sessions`).

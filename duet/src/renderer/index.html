@@ -23,56 +23,61 @@
     <div class="crumb"><span id="projName">No project</span><span id="projType" class="tag hidden"></span></div>
     <button id="syncBtn" class="ghost small hidden">Sync</button>
     <div class="spacer"></div>
-    <button id="taskBtn" class="primary small">Task together</button>
+    <button id="taskBtn" class="ghost small">Task together</button>
     <button id="skillsBtn" class="ghost small">Skills <span id="skillCount" class="count">0</span></button>
-    <button id="autoBtn" class="ghost small on" title="Deliver @claude: / @chatgpt: messages between agents automatically">Agent messages: on</button>
-    <button id="stopAll" class="ghost small hidden">Stop</button>
+    <button id="settingsBtn" class="ghost small">Models</button>
+    <button id="bgBtn" class="ghost small"><span id="bgName">Claude</span> in background <span id="bgState" class="count"></span></button>
   </header>
   <div id="taskBar" class="taskbar hidden"></div>
 
-  <main class="panes">
-    <section class="pane" data-agent="claude">
-      <div class="pane-head">
-        <span class="name">Claude</span><span class="status" data-status></span>
-        <div class="spacer"></div>
-        <button class="ghost small" data-login>Sign in</button>
-        <button class="ghost small" data-new>New chat</button>
-      </div>
-      <div class="log" data-log></div>
-      <form class="composer" data-form>
-        <textarea rows="3" placeholder="Message Claude…" data-input></textarea>
+  <div class="body">
+    <main class="chat">
+      <div id="log" class="log"></div>
+      <form id="composer" class="composer">
+        <textarea id="input" rows="3" placeholder="Message…"></textarea>
         <div class="row">
-          <button type="button" class="ghost small" data-handoff>Send to ChatGPT</button>
+          <button type="button" id="modelChip" class="ghost small chip" title="Change default model"></button>
+          <span id="mainStatus" class="status"></span>
           <div class="spacer"></div>
-          <button type="submit" class="primary">Send</button>
+          <button type="button" id="sendBg" class="ghost small">Send to background</button>
+          <button type="button" id="stopAll" class="ghost small hidden">Stop</button>
+          <button type="submit" id="sendBtn" class="primary">Send</button>
         </div>
       </form>
-    </section>
-    <section class="pane" data-agent="codex">
+    </main>
+
+    <aside id="bgPanel" class="bg hidden">
       <div class="pane-head">
-        <span class="name">ChatGPT</span><span class="status" data-status></span>
+        <span class="name" id="bgTitle">Claude</span><span class="status" id="bgStatus"></span>
         <div class="spacer"></div>
-        <button class="ghost small" data-login>Sign in</button>
-        <button class="ghost small" data-new>New chat</button>
+        <button class="ghost small" id="bgClose">Hide</button>
       </div>
-      <div class="log" data-log></div>
-      <form class="composer" data-form>
-        <textarea rows="3" placeholder="Message ChatGPT…" data-input></textarea>
-        <div class="row">
-          <button type="button" class="ghost small" data-handoff>Send to Claude</button>
-          <div class="spacer"></div>
-          <button type="submit" class="primary">Send</button>
-        </div>
-      </form>
-    </section>
-  </main>
+      <div id="bgLog" class="log"></div>
+      <div class="bg-foot muted">Runs alongside the main chat. The main model hands it work with @mentions and gets its replies back.</div>
+    </aside>
+  </div>
 </div>
+
+<dialog id="settingsDlg">
+  <div class="dlg-head"><strong>Models</strong><span class="muted">Pick who you chat with. The other one runs in the background. Model names are passed straight to each CLI; leave blank for its default.</span></div>
+  <label class="field col">Main chat
+    <select id="primarySel"><option value="codex">ChatGPT (Codex)</option><option value="claude">Claude (Claude Code)</option></select></label>
+  <label class="field col">ChatGPT model
+    <input id="codexModel" list="codexModels" placeholder="default, e.g. gpt-6-luna"></label>
+  <datalist id="codexModels"></datalist>
+  <label class="field col">Claude model
+    <input id="claudeModel" list="claudeModels" placeholder="default, e.g. opus"></label>
+  <datalist id="claudeModels"><option value="opus"><option value="sonnet"><option value="haiku"></datalist>
+  <div class="row"><span class="muted">Accounts</span><div class="spacer"></div><button type="button" class="ghost small" id="loginCodex">Sign in to ChatGPT</button><button type="button" class="ghost small" id="loginClaude">Sign in to Claude</button></div>
+  <label class="field check"><input type="checkbox" id="bgEnabled"> Let the main model hand work to the background model</label>
+  <div class="row"><div class="spacer"></div><button class="ghost" data-close>Cancel</button><button id="saveSettings" class="primary">Save</button></div>
+</dialog>
 
 <dialog id="taskDlg">
   <div class="dlg-head"><strong>Task together</strong><span class="muted">The lead does the work, the other agent reviews it. They go back and forth until the reviewer approves or the rounds run out.</span></div>
   <textarea id="taskText" rows="6" placeholder="Describe the task…"></textarea>
   <div class="row">
-    <label class="field">Lead <select id="taskLead"><option value="claude">Claude</option><option value="codex">ChatGPT</option></select></label>
+    <label class="field">Lead <select id="taskLead"><option value="codex">ChatGPT</option><option value="claude">Claude</option></select></label>
     <label class="field">Rounds <select id="taskRounds"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label>
     <div class="spacer"></div>
     <button class="ghost" data-close>Cancel</button><button id="startTask" class="primary">Start</button>
@@ -93,7 +98,7 @@
 </dialog>
 
 <dialog id="handoffDlg">
-  <div class="dlg-head"><strong id="handoffTitle">Send</strong></div>
+  <div class="dlg-head"><strong id="handoffTitle">Send to background</strong></div>
   <textarea id="handoffWork" rows="10"></textarea>
   <input id="handoffNote" placeholder="What should they do with it? (optional)">
   <div class="row"><div class="spacer"></div><button class="ghost" data-close>Cancel</button><button id="doHandoff" class="primary">Send</button></div>
