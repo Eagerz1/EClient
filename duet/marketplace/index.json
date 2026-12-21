@@ -79,6 +79,112 @@
       ],
       "file": "mods/no-plans.js",
       "sha256": "f493b4cf7bbb68367467e8b825aa3f7563babd05f3a86f4952817728bc048ef3"
+    },
+    {
+      "id": "plain-replies",
+      "name": "Plain replies",
+      "desc": "No headings, tables, emoji or heavy formatting, which add tokens without adding meaning.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Output tokens",
+      "tags": [
+        "output"
+      ],
+      "file": "mods/plain-replies.js",
+      "sha256": "1f73dd8d7f21b5c7d34ed05880714bad2238d54c387948175bcd086032180689"
+    },
+    {
+      "id": "assume-dont-ask",
+      "name": "Assume, don't ask",
+      "desc": "Small requests: the model picks a sensible default and says so, instead of a clarifying round trip.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Round trips",
+      "tags": [
+        "output",
+        "questions"
+      ],
+      "file": "mods/assume-dont-ask.js",
+      "sha256": "7a2d322de810e1a0cfaa4ff35c1fb9626ea035c196b3a1e5f26569112f4a2df6"
+    },
+    {
+      "id": "code-only",
+      "name": "Code only",
+      "desc": "Coding requests get the code with at most two lines of explanation, unless you ask why.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Output tokens",
+      "tags": [
+        "coding",
+        "output"
+      ],
+      "file": "mods/code-only.js",
+      "sha256": "e85ecf8efc9bf29907d0ab338905c9484c56fece86acb613bfd2812082654853"
+    },
+    {
+      "id": "no-reread",
+      "name": "No re-reading",
+      "desc": "Models do not reopen files they already read this conversation unless they changed.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Input tokens",
+      "tags": [
+        "reading"
+      ],
+      "file": "mods/no-reread.js",
+      "sha256": "495a5d23af6679892752a227c02c25e1fcdcb94b83733530ca28a84e805803a0"
+    },
+    {
+      "id": "first-error",
+      "name": "First error first",
+      "desc": "For pasted error logs, fix the first real error instead of analysing every line.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Input tokens",
+      "tags": [
+        "debugging"
+      ],
+      "file": "mods/first-error.js",
+      "sha256": "519d350ef9b439c5c3049b29105c47da71373bf6f523f08d223bcd6bd23d0456"
+    },
+    {
+      "id": "no-installs",
+      "name": "No surprise installs or builds",
+      "desc": "No package installs or full builds you did not ask for; their output is long and costly.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Input tokens",
+      "tags": [
+        "commands"
+      ],
+      "file": "mods/no-installs.js",
+      "sha256": "4211b2ac46ef20fe5cc93ae56dd6d89fc76e206a64789dcacac140603a487a5f"
+    },
+    {
+      "id": "quiet-commands",
+      "name": "Quiet commands",
+      "desc": "Quiet flags and only the tail of long command output, so logs do not flood the context.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Input tokens",
+      "tags": [
+        "commands"
+      ],
+      "file": "mods/quiet-commands.js",
+      "sha256": "d228061648a7ba035c12b07eed48eaa897998c9e8ad4b164c062bfcfe6c0767c"
+    },
+    {
+      "id": "no-followups",
+      "name": "No follow-up offers",
+      "desc": "Removes the \"Want me to also…?\" offers and next-step lists at the end of replies.",
+      "author": "Duet",
+      "version": "1.0.0",
+      "saves": "Output tokens",
+      "tags": [
+        "output"
+      ],
+      "file": "mods/no-followups.js",
+      "sha256": "1f421cf6ff82069abf03bcca8ad402b5c7eb9fbfd78153cb97a5fe9ed86b99cb"
     }
   ]
 }
