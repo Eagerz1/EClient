@@ -13,11 +13,16 @@ Claude and ChatGPT side by side in one desktop app, handing work to each other.
    account and "Sign in with ChatGPT" (Plus/Pro). Duet never sees your password or tokens.
 
 ## Features
-- **Send work across:** "Send last reply to …" opens an editable handoff with an optional instruction.
-- **Auto relay:** every reply goes straight to the other agent (stops after 6 hops).
-- **Skills:** imports `~/.claude/skills/*/SKILL.md`, `<folder>/.claude/skills`, `~/.codex/skills/*/SKILL.md`
-  and `~/.codex/prompts/*.md`. Checked skills are sent with each message to **both** agents.
-- **Working folder:** both agents run in the folder you pick, so they can edit the same project.
-- Conversations continue across messages (`--resume` / `codex exec resume`).
+- **Task together:** give a task, pick a lead. The lead does it, the other agent reviews; they go back and forth
+  until the reviewer replies `APPROVED` or the rounds run out.
+- **Agents message each other:** either agent can write `@chatgpt: …` or `@claude: …` in a reply and Duet delivers it
+  to the other one, whose answer can reply back (up to 8 hops per message you send). Toggle with "Agent messages".
+- **Send to …:** pass a prompt or the last reply to the other agent, with an optional instruction.
+- **Projects:** local folders, or cloud projects (a git repo cloned to `Documents/Duet`; **Sync** pulls, commits and pushes).
+- **Import projects** from T3 Code (`~/.t3/userdata/state.sqlite`), Claude Code (`~/.claude.json`, `~/.claude/projects`)
+  and Codex (`~/.codex/sessions`).
+- **Skills:** imports `~/.claude/skills`, `<project>/.claude/skills`, `~/.codex/skills` and `~/.codex/prompts`; checked
+  skills go to both agents.
+- Each agent keeps its conversation per project.
 
 Open `src/renderer/index.html` in a browser to preview the UI with mock data. `npm test` runs the core tests.

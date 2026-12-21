@@ -1,6 +1,6 @@
 {
   "name": "duet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Claude and ChatGPT (Codex) side by side, handing work to each other",
   "main": "src/main/main.js",
   "scripts": {
@@ -9,7 +9,7 @@
     "dist": "electron-builder --win nsis"
   },
   "devDependencies": {
-    "electron": "^33.4.11",
+    "electron": "^38.0.0",
     "electron-builder": "^26.18.0"
   },
   "author": "Duet",

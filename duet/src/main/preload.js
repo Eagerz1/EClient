@@ -1,11 +1,10 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
+const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
 contextBridge.exposeInMainWorld('duet', {
-  status: () => ipcRenderer.invoke('status'),
-  login: agent => ipcRenderer.invoke('login', agent),
-  pickFolder: () => ipcRenderer.invoke('pick-folder'),
-  skills: () => ipcRenderer.invoke('skills'),
-  send: req => ipcRenderer.invoke('send', req),
-  stop: agent => ipcRenderer.invoke('stop', agent),
+  status: call('status'), login: call('login'), skills: call('skills'), setSkills: call('set-skills'), setAuto: call('set-auto'),
+  send: call('send'), stop: call('stop'), reset: call('reset'), task: call('task'),
+  projects: call('projects'), selectProject: call('select-project'), addLocal: call('add-local'), addCloud: call('add-cloud'),
+  removeProject: call('remove-project'), importProjects: call('import-projects'), sync: call('sync'),
   onEvent: fn => ipcRenderer.on('agent-event', (_e, ev) => fn(ev)),
 });

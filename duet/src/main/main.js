@@ -1,85 +1,204 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const { spawn, execFile } = require('child_process');
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
 const { AGENTS, buildArgs, parseLine, handoffPrompt } = require('../core/agents');
 const { loadSkills, withSkills } = require('../core/skills');
+const collab = require('../core/collab');
+const P = require('../core/projects');
 
-let win;
-let cwd = os.homedir();
-const running = {}; // agent -> child process
 const isWin = process.platform === 'win32';
+const HOME = os.homedir();
+let win;
+let storeFile, store;
+const running = {};                 // agent -> child
+const sessions = {};                // `${projectId}:${agent}` -> session id
+let skillIds = [];
+let autoMessages = true;            // forward "@other:" messages automatically
+let hops = 0;
+const MAX_HOPS = 8;
+let task = null;                    // { stop: bool }
+
+const project = () => store.projects.find(p => p.id === store.current) || null;
+const cwd = () => (project() && project().path) || HOME;
+const emit = msg => win && !win.isDestroyed() && win.webContents.send('agent-event', msg);
+const save = () => P.saveStore(storeFile, store);
 
 function create() {
+  storeFile = path.join(app.getPath('userData'), 'projects.json');
+  store = P.loadStore(storeFile);
   win = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 900, minHeight: 600,
-    backgroundColor: '#0e0e10', titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    width: 1320, height: 840, minWidth: 960, minHeight: 600, backgroundColor: '#0e0e10',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   win.removeMenu();
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
 }
 
-function check(bin, args) {
-  return new Promise(res => execFile(bin, args, { shell: isWin, timeout: 8000 }, (err, out, errOut) =>
-    res({ ok: !err, out: String(out || errOut || '').trim() })));
+function run(bin, args, opts = {}) {
+  return new Promise(res => execFile(bin, args, { shell: isWin, timeout: opts.timeout || 10000, cwd: opts.cwd }, (err, out, errOut) =>
+    res({ ok: !err, out: String(out || '').trim(), err: String(errOut || (err && err.message) || '').trim() })));
+}
+
+// Run one turn of an agent. Resolves with its final text.
+function runAgent(agent, prompt, { from, label } = {}) {
+  return new Promise(resolve => {
+    if (running[agent]) return resolve({ error: `${AGENTS[agent].label} is busy` });
+    const key = `${store.current}:${agent}`;
+    const chosen = loadSkills(HOME, cwd()).filter(s => skillIds.includes(s.id));
+    const full = withSkills(`${collab.preamble(agent)}\n\n${prompt}`, chosen);
+    emit({ agent, prompt, from, label, busy: true });
+    let child;
+    try { child = spawn(AGENTS[agent].bin, buildArgs(agent, full, sessions[key]), { cwd: cwd(), shell: isWin, env: process.env }); }
+    catch (e) { emit({ agent, done: true, error: e.message }); return resolve({ error: e.message }); }
+    running[agent] = child;
+    let last = '', errText = '', failed = null;
+    readline.createInterface({ input: child.stdout }).on('line', line => {
+      const ev = parseLine(agent, line);
+      if (!ev) return;
+      if (ev.sessionId) sessions[key] = ev.sessionId;
+      if (ev.text) { last = ev.text; emit({ agent, text: ev.text }); }
+      if (ev.error) failed = ev.error;
+    });
+    child.stderr.on('data', d => { errText += d; });
+    child.on('error', e => { failed = e.code === 'ENOENT' ? `${AGENTS[agent].bin} is not installed` : e.message; });
+    child.on('close', code => {
+      delete running[agent];
+      const error = failed || (code ? errText.trim().split('\n').slice(-3).join('\n') || `exited ${code}` : null);
+      emit({ agent, done: true, error });
+      resolve(error ? { error, text: last } : { text: last });
+      if (!error && last && !task) forward(agent, last);
+    });
+  });
+}
+
+// Deliver "@other: …" messages written by an agent to the other agent.
+async function forward(fromAgent, text) {
+  if (!autoMessages || hops >= MAX_HOPS) return;
+  const to = collab.OTHER[fromAgent];
+  const msgs = collab.extractMessages(text, to);
+  if (!msgs.length) return;
+  hops++;
+  await runAgent(to, `${collab.LABEL[fromAgent]} sent you this:\n${msgs.join('\n\n')}\n\nReply to them with "@${fromAgent === 'claude' ? 'claude' : 'chatgpt'}:" if they need an answer.`, { from: fromAgent, label: 'message' });
 }
 
 ipcMain.handle('status', async () => {
-  const claude = await check('claude', ['--version']);
-  const codex = await check('codex', ['--version']);
-  const codexAuth = codex.ok ? await check('codex', ['login', 'status']) : { ok: false };
+  const [claude, codex] = await Promise.all([run('claude', ['--version']), run('codex', ['--version'])]);
+  const codexAuth = codex.ok ? await run('codex', ['login', 'status']) : { ok: false, out: '' };
   return {
     claude: { installed: claude.ok, version: claude.out },
-    codex: { installed: codex.ok, version: codex.out, signedIn: codexAuth.ok && !/not logged in/i.test(codexAuth.out) },
-    cwd,
+    codex: { installed: codex.ok, version: codex.out, signedIn: codexAuth.ok && !/not logged in/i.test(codexAuth.out + codexAuth.err) },
   };
 });
 
-// Opens a real terminal running the CLI's own sign-in, so credentials never pass through this app.
 ipcMain.handle('login', (_e, agent) => {
   const { bin, loginArgs } = AGENTS[agent];
   const cmd = [bin, ...loginArgs].join(' ');
-  if (isWin) spawn('cmd', ['/c', 'start', 'cmd', '/k', cmd], { detached: true, cwd });
+  if (isWin) spawn('cmd', ['/c', 'start', 'cmd', '/k', cmd], { detached: true, cwd: cwd() });
   else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell application "Terminal" to do script "${cmd}"`, '-e', 'tell application "Terminal" to activate']);
-  else spawn('x-terminal-emulator', ['-e', `bash -lc '${cmd}; exec bash'`], { detached: true, cwd });
+  else spawn('x-terminal-emulator', ['-e', `bash -lc '${cmd}; exec bash'`], { detached: true, cwd: cwd() });
   return true;
 });
 
-ipcMain.handle('pick-folder', async () => {
-  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
-  if (!r.canceled && r.filePaths[0]) cwd = r.filePaths[0];
-  return cwd;
-});
+ipcMain.handle('skills', () => loadSkills(HOME, cwd()));
+ipcMain.handle('set-skills', (_e, ids) => { skillIds = ids; });
+ipcMain.handle('set-auto', (_e, on) => { autoMessages = on; });
 
-ipcMain.handle('skills', () => loadSkills(os.homedir(), cwd));
-
-ipcMain.handle('send', (_e, { agent, prompt, sessionId, skillIds = [], handoff }) => {
+ipcMain.handle('send', (_e, { agent, prompt, handoff }) => {
   if (!AGENTS[agent]) return { error: 'unknown agent' };
-  if (running[agent]) return { error: 'busy' };
+  hops = 0;
   if (handoff) prompt = handoffPrompt(handoff.from, agent, handoff.work, prompt);
-  const chosen = loadSkills(os.homedir(), cwd).filter(s => skillIds.includes(s.id));
-  prompt = withSkills(prompt, chosen);
-  const child = spawn(AGENTS[agent].bin, buildArgs(agent, prompt, sessionId), { cwd, shell: isWin, env: process.env });
-  running[agent] = child;
-  const emit = msg => win && win.webContents.send('agent-event', { agent, ...msg });
-  readline.createInterface({ input: child.stdout }).on('line', line => {
-    const ev = parseLine(agent, line);
-    if (ev) emit(ev);
-  });
-  let errText = '';
-  child.stderr.on('data', d => { errText += d; });
-  child.on('error', err => { emit({ done: true, error: err.code === 'ENOENT' ? `${AGENTS[agent].bin} is not installed` : err.message }); });
-  child.on('close', code => {
-    delete running[agent];
-    emit({ done: true, exit: code, error: code ? errText.trim().split('\n').slice(-3).join('\n') || `exited ${code}` : undefined });
-  });
+  runAgent(agent, prompt, handoff ? { from: handoff.from, label: 'handoff' } : {});
   return { ok: true };
 });
 
-ipcMain.handle('stop', (_e, agent) => { if (running[agent]) running[agent].kill(); return true; });
+ipcMain.handle('stop', () => { if (task) task.stop = true; Object.values(running).forEach(c => c.kill()); });
+ipcMain.handle('reset', (_e, agent) => { delete sessions[`${store.current}:${agent}`]; });
+
+// Task together: lead works, reviewer checks, repeat until APPROVED or out of rounds.
+ipcMain.handle('task', async (_e, { text, lead, rounds = 3 }) => {
+  if (task) return { error: 'A task is already running' };
+  const reviewer = collab.OTHER[lead];
+  task = { stop: false };
+  emit({ task: 'start', text, lead });
+  let feedback = '', result = 'stopped';
+  try {
+    for (let r = 0; r < rounds && !task.stop; r++) {
+      const work = await runAgent(lead, collab.leadPrompt(text, r, feedback), { from: r ? reviewer : null, label: r ? 'review feedback' : 'task' });
+      if (work.error || task.stop) { result = work.error || 'stopped'; break; }
+      const review = await runAgent(reviewer, collab.reviewPrompt(text, work.text), { from: lead, label: 'review request' });
+      if (review.error || task.stop) { result = review.error || 'stopped'; break; }
+      if (collab.approved(review.text)) { result = 'approved'; break; }
+      feedback = review.text;
+      result = 'out of rounds';
+    }
+  } finally { task = null; emit({ task: 'end', result }); }
+  return { result };
+});
+
+// ---- projects ----
+const listProjects = () => ({ projects: store.projects, current: store.current });
+ipcMain.handle('projects', listProjects);
+ipcMain.handle('select-project', (_e, id) => { store.current = id; save(); return listProjects(); });
+ipcMain.handle('add-local', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return listProjects();
+  store.current = P.addProject(store, { path: r.filePaths[0] }).id; save();
+  return listProjects();
+});
+ipcMain.handle('remove-project', (_e, id) => {
+  store.projects = store.projects.filter(p => p.id !== id);
+  if (store.current === id) store.current = null;
+  save(); return listProjects();
+});
+
+// Cloud project = a git repo (GitHub, GitLab, …) cloned into Duet's folder and synced with pull/push.
+ipcMain.handle('add-cloud', async (_e, url) => {
+  let name;
+  try { name = P.repoName(url); } catch (e) { return { error: e.message }; }
+  const dir = path.join(app.getPath('documents'), 'Duet', name);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    const r = await run('git', ['clone', url.trim(), dir], { timeout: 300000 });
+    if (!r.ok) return { error: 'git clone failed: ' + r.err.split('\n').slice(-2).join(' ') };
+  }
+  const p = P.addProject(store, { name, path: dir, type: 'cloud', remote: url.trim() });
+  p.type = 'cloud'; p.remote = url.trim();
+  store.current = p.id; save();
+  return listProjects();
+});
+ipcMain.handle('sync', async () => {
+  const p = project();
+  if (!p || p.type !== 'cloud') return { error: 'Not a cloud project' };
+  const o = { cwd: p.path, timeout: 120000 };
+  const pull = await run('git', ['pull', '--rebase', '--autostash'], o);
+  if (!pull.ok) return { error: 'pull failed: ' + pull.err };
+  await run('git', ['add', '-A'], o);
+  const status = await run('git', ['status', '--porcelain'], o);
+  if (status.out) await run('git', ['commit', '-m', 'Duet: work from Claude and ChatGPT'], o);
+  const push = await run('git', ['push'], o);
+  if (!push.ok) return { error: 'push failed: ' + push.err };
+  return { ok: true, committed: !!status.out };
+});
+
+ipcMain.handle('import-projects', () => {
+  let sqlite = null;
+  try { sqlite = require('node:sqlite'); } catch {}
+  const openDb = file => {
+    if (!sqlite) throw new Error('no sqlite');
+    const db = new sqlite.DatabaseSync(file, { readOnly: true });
+    return { all: sql => { try { return db.prepare(sql).all(); } finally { db.close(); } } };
+  };
+  const found = [...P.importT3(HOME, openDb), ...P.importClaude(HOME), ...P.importCodex(HOME)];
+  const before = store.projects.length;
+  for (const f of found) { const p = P.addProject(store, f); if (f.name) p.name = p.name || f.name; }
+  save();
+  return { ...listProjects(), added: store.projects.length - before, found: found.length };
+});
 
 app.whenReady().then(create);
 app.on('window-all-closed', () => app.quit());
