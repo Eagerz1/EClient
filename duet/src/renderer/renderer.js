@@ -67,7 +67,8 @@ function renderBusy() {
 
 function renderConfig() {
   const c = state.config;
-  $('#modelChip').textContent = `${LABEL[c.primary]} · ${c.models[c.primary] || 'default model'}`;
+  $('#modelChip').innerHTML = `<span class="dot ${c.primary}"></span>`;
+  $('#modelChip').append(`${LABEL[c.primary]} ${modelName(c.primary)}`);
   $('#bgName').textContent = $('#bgTitle').textContent = LABEL[bg()];
   $('#input').placeholder = `Message ${LABEL[c.primary]}…`;
   $('#sendBg').textContent = `Send to ${LABEL[bg()]}`;
@@ -131,28 +132,109 @@ $('#doHandoff').onclick = () => {
   send(bg(), $('#handoffNote').value.trim(), { from: main(), work });
 };
 
-// Models
-$('#modelChip').onclick = $('#settingsBtn').onclick = () => {
-  const c = state.config;
-  $('#primarySel').value = c.primary; $('#codexModel').value = c.models.codex; $('#claudeModel').value = c.models.claude;
-  $('#bgEnabled').checked = c.background;
-  $('#settingsDlg').showModal();
+// Model picker
+const PRESETS = {
+  claude: [
+    { id: '', name: 'Default', desc: 'Whatever Claude Code is set to' },
+    { id: 'opus', name: 'Opus', desc: 'Most capable, for hard problems' },
+    { id: 'sonnet', name: 'Sonnet', desc: 'Fast and strong for everyday coding' },
+    { id: 'haiku', name: 'Haiku', desc: 'Quickest, for small tasks' },
+  ],
+  codex: [{ id: '', name: 'Default', desc: 'Whatever Codex is set to' }],
 };
-$('#saveSettings').onclick = async () => {
+const recent = p => JSON.parse(localStorage.getItem('recent:' + p) || (p === 'codex' ? localStorage.getItem('codexModels') : null) || '[]');
+const setRecent = (p, list) => localStorage.setItem('recent:' + p, JSON.stringify(list.slice(0, 8)));
+const modelsFor = p => {
+  const list = [...PRESETS[p]];
+  for (const m of recent(p)) if (!list.some(x => x.id === m)) list.push({ id: m, name: m, desc: 'Custom', custom: true });
+  const cur = state.config.models[p];
+  if (cur && !list.some(x => x.id === cur)) list.push({ id: cur, name: cur, desc: 'Custom', custom: true });
+  return list;
+};
+const modelName = p => { const m = state.config.models[p]; return (PRESETS[p].find(x => x.id === m) || { name: m || 'Default' }).name; };
+let pickerProvider = null;
+let lastStatus = null;
+
+async function saveConfig(patch) {
   const before = main();
-  state.config = await api.config({ primary: $('#primarySel').value, background: $('#bgEnabled').checked,
-    models: { codex: $('#codexModel').value.trim(), claude: $('#claudeModel').value.trim() } });
-  localStorage.setItem('codexModels', JSON.stringify([...new Set([state.config.models.codex, ...JSON.parse(localStorage.getItem('codexModels') || '[]')].filter(Boolean))].slice(0, 8)));
-  $('#settingsDlg').close();
-  renderConfig(); renderCodexModels();
+  state.config = await api.config(patch);
+  renderConfig();
   if (before !== main()) clearLogs();
-};
-$('#loginCodex').onclick = () => api.login('codex');
-$('#loginClaude').onclick = () => api.login('claude');
-function renderCodexModels() {
-  $('#codexModels').innerHTML = '';
-  for (const m of JSON.parse(localStorage.getItem('codexModels') || '[]')) $('#codexModels').append(Object.assign(document.createElement('option'), { value: m }));
 }
+
+function renderPicker() {
+  const p = pickerProvider;
+  document.querySelectorAll('.seg button').forEach(b => { b.classList.toggle('on', b.dataset.provider === p); b.setAttribute('aria-selected', b.dataset.provider === p); });
+  const list = $('#modelList');
+  list.innerHTML = '';
+  const active = p === main() ? state.config.models[p] : null;
+  for (const m of modelsFor(p)) {
+    const row = Object.assign(document.createElement('button'), { className: 'model' + (m.id === active ? ' on' : ''), type: 'button' });
+    row.setAttribute('role', 'option');
+    row.innerHTML = '<span class="check">✓</span><span class="mtext"><span class="mname"></span><span class="mdesc"></span></span>';
+    row.querySelector('.mname').textContent = m.name;
+    row.querySelector('.mdesc').textContent = m.desc;
+    if (m.custom) {
+      const rm = Object.assign(document.createElement('span'), { className: 'rm', textContent: '×', title: 'Remove' });
+      rm.onclick = e => { e.stopPropagation(); setRecent(p, recent(p).filter(x => x !== m.id)); renderPicker(); };
+      row.append(rm);
+    }
+    row.onclick = async () => { await saveConfig({ primary: p, models: { [p]: m.id } }); closePicker(); };
+    list.append(row);
+  }
+  const other = OTHER[p];
+  const bgRow = $('#bgRow');
+  bgRow.innerHTML = '';
+  bgRow.classList.toggle('off', !state.config.background);
+  bgRow.append(Object.assign(document.createElement('span'), { className: 'dot ' + other }), Object.assign(document.createElement('span'), { textContent: LABEL[other] }));
+  const sel = document.createElement('select');
+  for (const m of modelsFor(other)) sel.append(Object.assign(document.createElement('option'), { value: m.id, textContent: m.name, selected: m.id === state.config.models[other] }));
+  sel.onchange = () => saveConfig({ models: { [other]: sel.value } });
+  bgRow.append(sel);
+  $('#bgEnabled').checked = state.config.background;
+  $('#customModel').placeholder = `Other ${LABEL[p]} model, e.g. ${p === 'codex' ? 'gpt-6-luna' : 'claude-opus-5-5'}`;
+  const st = lastStatus && lastStatus[p];
+  $('#acctState').textContent = !st ? '' : !st.installed ? `${p === 'codex' ? 'Codex CLI' : 'Claude Code'} not installed` : p === 'codex' ? (st.signedIn ? 'Signed in to ChatGPT' : 'Not signed in') : 'Claude Code ready';
+  $('#loginMain').textContent = `Sign in to ${LABEL[p]}`;
+}
+
+function openPicker(anchor) {
+  pickerProvider = main();
+  renderPicker();
+  const pk = $('#picker');
+  pk.classList.remove('hidden');
+  const r = anchor.getBoundingClientRect();
+  const top = r.top > pk.offsetHeight + 12 ? r.top - pk.offsetHeight - 8 : r.bottom + 8;
+  pk.style.top = top + 'px';
+  pk.style.left = Math.min(r.left, innerWidth - pk.offsetWidth - 12) + 'px';
+  (pk.querySelector('.model.on') || pk.querySelector('.model')).focus();
+}
+function closePicker() { $('#picker').classList.add('hidden'); }
+$('#modelChip').onclick = e => { e.stopPropagation(); $('#picker').classList.contains('hidden') ? openPicker($('#modelChip')) : closePicker(); };
+document.addEventListener('mousedown', e => { if (!$('#picker').contains(e.target) && e.target !== $('#modelChip')) closePicker(); });
+document.addEventListener('keydown', e => {
+  if ($('#picker').classList.contains('hidden')) return;
+  if (e.key === 'Escape') return closePicker();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const rows = [...document.querySelectorAll('#modelList .model')];
+    const i = rows.indexOf(document.activeElement);
+    rows[(i + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus();
+    e.preventDefault();
+  }
+});
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { pickerProvider = b.dataset.provider; renderPicker(); });
+$('#customForm').onsubmit = async e => {
+  e.preventDefault();
+  const id = $('#customModel').value.trim();
+  if (!id) return;
+  const p = pickerProvider;
+  setRecent(p, [id, ...recent(p).filter(x => x !== id)]);
+  $('#customModel').value = '';
+  await saveConfig({ primary: p, models: { [p]: id } });
+  closePicker();
+};
+$('#bgEnabled').onchange = async () => { await saveConfig({ background: $('#bgEnabled').checked }); renderPicker(); };
+$('#loginMain').onclick = () => api.login(pickerProvider);
 
 // Task together
 $('#taskBtn').onclick = () => { if (!state.current) return toast('Pick or add a project first'); $('#taskDlg').showModal(); $('#taskText').focus(); };
@@ -242,12 +324,13 @@ $('#reloadSkills').onclick = loadSkills;
 
 async function refreshStatus() {
   const st = await api.status();
+  lastStatus = st;
   const warn = [];
   if (!st.claude.installed) warn.push('Claude Code is not installed');
   if (!st.codex.installed) warn.push('Codex CLI is not installed');
   else if (!st.codex.signedIn) warn.push('ChatGPT is not signed in');
-  if (warn.length && !refreshStatus.shown) { refreshStatus.shown = true; toast(warn.join(' · ') + '. See Models → sign in.'); }
+  if (warn.length && !refreshStatus.shown) { refreshStatus.shown = true; toast(warn.join(' · ') + '. Open the model picker to sign in.'); }
 }
 
-(async () => { state.config = await api.config(); renderConfig(); renderCodexModels(); clearLogs(); renderBusy(); renderProjects(await api.projects()); refreshStatus(); loadSkills(); })();
+(async () => { state.config = await api.config(); renderConfig(); clearLogs(); renderBusy(); renderProjects(await api.projects()); refreshStatus(); loadSkills(); })();
 window.addEventListener('focus', refreshStatus);

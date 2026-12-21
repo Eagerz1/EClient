@@ -25,8 +25,7 @@
     <div class="spacer"></div>
     <button id="taskBtn" class="ghost small">Task together</button>
     <button id="skillsBtn" class="ghost small">Skills <span id="skillCount" class="count">0</span></button>
-    <button id="settingsBtn" class="ghost small">Models</button>
-    <button id="bgBtn" class="ghost small"><span id="bgName">Claude</span> in background <span id="bgState" class="count"></span></button>
+        <button id="bgBtn" class="ghost small"><span id="bgName">Claude</span> in background <span id="bgState" class="count"></span></button>
   </header>
   <div id="taskBar" class="taskbar hidden"></div>
 
@@ -58,20 +57,26 @@
   </div>
 </div>
 
-<dialog id="settingsDlg">
-  <div class="dlg-head"><strong>Models</strong><span class="muted">Pick who you chat with. The other one runs in the background. Model names are passed straight to each CLI; leave blank for its default.</span></div>
-  <label class="field col">Main chat
-    <select id="primarySel"><option value="codex">ChatGPT (Codex)</option><option value="claude">Claude (Claude Code)</option></select></label>
-  <label class="field col">ChatGPT model
-    <input id="codexModel" list="codexModels" placeholder="default, e.g. gpt-6-luna"></label>
-  <datalist id="codexModels"></datalist>
-  <label class="field col">Claude model
-    <input id="claudeModel" list="claudeModels" placeholder="default, e.g. opus"></label>
-  <datalist id="claudeModels"><option value="opus"><option value="sonnet"><option value="haiku"></datalist>
-  <div class="row"><span class="muted">Accounts</span><div class="spacer"></div><button type="button" class="ghost small" id="loginCodex">Sign in to ChatGPT</button><button type="button" class="ghost small" id="loginClaude">Sign in to Claude</button></div>
-  <label class="field check"><input type="checkbox" id="bgEnabled"> Let the main model hand work to the background model</label>
-  <div class="row"><div class="spacer"></div><button class="ghost" data-close>Cancel</button><button id="saveSettings" class="primary">Save</button></div>
-</dialog>
+<div id="picker" class="picker hidden" role="dialog" aria-label="Choose model">
+  <div class="seg" role="tablist">
+    <button data-provider="codex" role="tab"><span class="dot codex"></span>ChatGPT</button>
+    <button data-provider="claude" role="tab"><span class="dot claude"></span>Claude</button>
+  </div>
+  <div class="picker-label">Chat model</div>
+  <div id="modelList" class="model-list" role="listbox"></div>
+  <form id="customForm" class="custom">
+    <input id="customModel" placeholder="Other model name…" spellcheck="false" autocomplete="off">
+    <button class="ghost small" type="submit">Use</button>
+  </form>
+  <div class="picker-sep"></div>
+  <div class="picker-label row">In the background <div class="spacer"></div>
+    <label class="switch" title="Let the main model hand work to the background model"><input type="checkbox" id="bgEnabled"><span></span></label></div>
+  <div id="bgRow" class="bg-row"></div>
+  <div class="picker-foot">
+    <span id="acctState" class="muted"></span><div class="spacer"></div>
+    <button class="link" id="loginMain">Sign in</button>
+  </div>
+</div>
 
 <dialog id="taskDlg">
   <div class="dlg-head"><strong>Task together</strong><span class="muted">The lead does the work, the other agent reviews it. They go back and forth until the reviewer approves or the rounds run out.</span></div>

@@ -3,6 +3,7 @@
 Claude and ChatGPT side by side in one desktop app, handing work to each other.
 
 ![screenshot](screenshot.png)
+![model picker](screenshot-models.png)
 
 ## Setup
 1. Install the official CLIs (they hold your subscription sign-in):
