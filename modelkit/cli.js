@@ -11,6 +11,7 @@ if (!args.length) { console.error('usage: modelkit/cli.js script.mk [...] [-o ou
 const m = MK.createModel();
 let bad = 0;
 for (const f of args) for (const e of MK.run(m, fs.readFileSync(f, 'utf8')).errors) { bad++; console.error(`${f}:${e.line}: ${e.msg}`); }
+for (const l of MK.lint(m)) console.error('lint: ' + l);
 const r = writeAll(m, out);
 for (const w of r.warnings) console.error('warn: ' + w);
 console.log(r.files.join('\n'));

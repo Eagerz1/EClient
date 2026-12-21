@@ -266,6 +266,43 @@
       for (const r of rs) { let x = x0, y = y0; const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let err = dx + dy;
         for (;;) { P.set(r.rect[0] + x, r.rect[1] + y, c); if (x === x1 && y === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x += sx; } if (e2 <= dx) { err += dx; y += sy; } } }
     },
+    // ---- highlight / shadow passes (shift along each pixel's own ramp; ramp arg optional) ----
+    // edgelight: bright rim on the lit edges. sides = any of t,b,l,r (default tl). k = ramp steps.
+    edgelight(m, rs, a, kv, P) {
+      const R = optRamp(m, a), w = +(kv.w ?? 1), k = +(kv.k ?? 2), sd = kv.sides || 'tl';
+      for (const r of rs) eachPx(r, (x, y, u, v, W, H) => {
+        if ((sd.includes('t') && v < w) || (sd.includes('b') && v >= H - w) || (sd.includes('l') && u < w) || (sd.includes('r') && u >= W - w)) {
+          const c = shiftRamp(R, P.get(x, y), k, m); if (c) P.set(x, y, c);
+        }
+      });
+    },
+    // ridge: bright centre line with darker flanks, the classic blade bevel. dir=v (along height) or h.
+    ridge(m, rs, a, kv, P) {
+      const R = optRamp(m, a), k = +(kv.k ?? 2), dir = kv.dir || 'v', w = +(kv.w ?? 1);
+      for (const r of rs) eachPx(r, (x, y, u, v, W, H) => {
+        const pos = dir === 'v' ? u : v, len = dir === 'v' ? W : H, c0 = (len - 1) / 2, d = Math.abs(pos - c0);
+        const step = d < w / 2 + 0.01 ? k : d < w / 2 + 1.01 ? Math.ceil(k / 2) : pos > c0 ? -1 : 0;
+        if (step) { const c = shiftRamp(R, P.get(x, y), step, m); if (c) P.set(x, y, c); }
+      });
+    },
+    // ao: darken toward one or more edges (where parts meet: under guards, around gems). sides default b.
+    ao(m, rs, a, kv, P) {
+      const R = optRamp(m, a), w = +(kv.w ?? 2), k = +(kv.k ?? 1), sd = kv.sides || 'b';
+      for (const r of rs) eachPx(r, (x, y, u, v, W, H) => {
+        const d = Math.min(sd.includes('t') ? v : 1e9, sd.includes('b') ? H - 1 - v : 1e9, sd.includes('l') ? u : 1e9, sd.includes('r') ? W - 1 - u : 1e9);
+        if (d < w) { const n = -Math.max(1, Math.round(k * (1 - d / w))); const c = shiftRamp(R, P.get(x, y), n, m); if (c) P.set(x, y, c); }
+      });
+    },
+    // glint: n small 4-point sparkles (bright centre, dimmer arms) on painted pixels.
+    glint(m, rs, a, kv, P, rnd) {
+      const c = color(m, a[0]), arm = a[1] ? color(m, a[1]) : c, n = +(kv.n ?? 2);
+      for (const r of rs) { const [x0, y0, W, H] = r.rect; if (W < 3 || H < 3) continue;
+        for (let i = 0; i < n; i++) {
+          const x = x0 + 1 + Math.floor(rnd() * (W - 2)), y = y0 + 1 + Math.floor(rnd() * (H - 2));
+          if (!P.get(x, y)[3]) continue;
+          P.set(x, y, c); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) P.set(x + dx, y + dy, arm, 0.7);
+        } }
+    },
   };
   function tile(m, rs, T, c, kv, P) {
     const s = +(kv.s ?? 1), th = T.length, tw = T[0].length;
@@ -336,7 +373,7 @@
         const e = addElement(m, a[0], v.slice(0, 3), v.slice(3, 6), kv);
         return { kind: '3d', p: center(e), el: e.name };
       }
-      // taper NAME x1 y1 z1 x2 y2 z2 [axis=y] [n=4] [start=1] [end=0.25] [bend=0] [bendaxis=x]
+      // taper NAME x1 y1 z1 x2 y2 z2 [axis=y] [n=4] [start=1] [end=0.25] [bend=0] [bendaxis=x] [scale=width|both]
       // Stepped narrowing along `axis`; segments NAME_1..n in group NAME. bend shifts the tip sideways (curves with ^2).
       case 'taper': {
         const v = a.slice(1, 7).map((s, i) => num(s, 'coord ' + (i + 1)));
@@ -348,12 +385,14 @@
         const n = Math.max(1, Math.round(+(kv.n ?? 4))), s0 = +(kv.start ?? 1), s1 = +(kv.end ?? 0.25);
         const bend = +(kv.bend ?? 0), bx = 'xyz'.indexOf(kv.bendaxis || (ax === 0 ? 'y' : 'x'));
         const g = kv.g || a[0], cross = [0, 1, 2].filter((i) => i !== ax), mid = lo.map((x, i) => x + size[i] / 2);
+        // default: narrow only the wider cross axis (blades keep their thickness); scale=both narrows both (spikes, horns)
+        const thin = size[cross[0]] <= size[cross[1]] ? cross[0] : cross[1];
         let last;
         for (let k = 0; k < n; k++) {
           const t = n === 1 ? 0 : k / (n - 1), sc = s0 + (s1 - s0) * t, off = bend * t * t;
           const f = [0, 0, 0], to = [0, 0, 0];
           f[ax] = lo[ax] + (size[ax] * k) / n; to[ax] = lo[ax] + (size[ax] * (k + 1)) / n;
-          for (const c of cross) { const h = (size[c] * sc) / 2; f[c] = mid[c] - h; to[c] = mid[c] + h; }
+          for (const c of cross) { const h = (size[c] * (c === thin && kv.scale !== 'both' ? 1 : sc)) / 2; f[c] = mid[c] - h; to[c] = mid[c] + h; }
           if (bx !== ax) { f[bx] += off; to[bx] += off; }
           last = addElement(m, `${a[0]}_${k + 1}`, f, to, { g });
         }
@@ -373,10 +412,24 @@
           const L = 2 * r * Math.abs(Math.sin(da / 2)) * 1.12 + w * 0.15; // slight overlap hides seams
           const px = cx + r * Math.cos(da / 2) * Math.cos(am), py = cy + r * Math.cos(da / 2) * Math.sin(am);
           let ang = ((am * 180) / Math.PI) + 90; ang = ((ang + 90) % 180 + 180) % 180 - 90; // box is symmetric: keep -90..90
+          if (kv.snap) ang = Math.max(-45, Math.min(45, Math.round(ang / 22.5) * 22.5)); // Java-legal angles
           last = addElement(m, `${a[0]}_${k + 1}`, [px - L / 2, py - w / 2, cz - t / 2], [px + L / 2, py + w / 2, cz + t / 2],
             { g, r: 'z:' + +ang.toFixed(2), o: [px, py, cz].join(',') });
         }
         return { kind: '3d', p: center(last), el: last.name };
+      }
+      // scatter NAME cx cy cz radius count [size=0.5] [seed=1] [spread=xy|xyz]: floating fragments (embers, shards, petals).
+      case 'scatter': {
+        const v = a.slice(1, 6).map((s, i) => num(s, 'arg ' + (i + 1)));
+        if (v.length < 5) throw new Error('scatter NAME cx cy cz radius count [size=0.5 seed=1]');
+        const [cx, cy, cz, rad, cnt] = v, sz = +(kv.size ?? 0.5), R = rng(+(kv.seed ?? 1)), g = kv.g || a[0], flat = (kv.spread || 'xy') === 'xy';
+        let last;
+        for (let k = 0; k < cnt; k++) {
+          const ang = R() * Math.PI * 2, d = rad * Math.sqrt(R()), s = sz * (0.5 + R());
+          const p = [cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, flat ? cz : cz + (R() - 0.5) * rad];
+          last = addElement(m, `${a[0]}_${k + 1}`, p.map((x) => x - s / 2), p.map((x) => x + s / 2), { g });
+        }
+        return last && { kind: '3d', p: center(last), el: last.name };
       }
       case 'copy': case 'mirror': {
         const [src, dst] = a; const e0 = findElements(m, src)[0];
@@ -540,6 +593,35 @@
       display: DISPLAY.handheld };
   }
 
+  // Quality check: catches invisible parts, flat faces, floating parts and Java export problems.
+  function lint(m) {
+    const out = [], tex = composite(m), W = m.tex.w;
+    for (const e of m.elements) {
+      let painted = 0, faces = 0;
+      for (const [f, u] of Object.entries(e.uv)) {
+        if (e.hidden && e.hidden[f]) continue; faces++;
+        const cols = new Set(); let any = false;
+        for (let y = u[1]; y < u[1] + u[3]; y++) for (let x = u[0]; x < u[0] + u[2]; x++) { const i = (y * W + x) * 4; if (tex[i + 3]) { any = true; cols.add((tex[i] << 16) | (tex[i + 1] << 8) | tex[i + 2]); } }
+        if (any) painted++;
+        const area = u[2] * u[3];
+        if (any && area >= 16 && cols.size < (area >= 100 ? 3 : 2)) out.push(`flat: ${e.name}.${f}`);
+      }
+      if (!painted) out.push(`invisible: ${e.name} has no painted faces`);
+      else if (painted < faces) out.push(`holes: ${e.name} has ${faces - painted} unpainted face(s)`);
+    }
+    const box = (e) => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const f of FACES) for (const p of faceCorners(e, f)) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); } return [lo, hi]; };
+    const B = m.elements.map(box), touch = (a, b) => [0, 1, 2].every((i) => a[0][i] <= b[1][i] + 0.05 && b[0][i] <= a[1][i] + 0.05);
+    m.elements.forEach((e, i) => {
+      if (m.elements.length < 2 || /_\d+$/.test(e.name) && m.elements.some((o, j) => j !== i && o.group === e.group && o.group)) return; // generated fragments/segments are fine
+      if (!m.elements.some((o, j) => j !== i && touch(B[i], B[j]))) out.push(`floating: ${e.name} touches no other part`);
+    });
+    for (const w of javaModel(m).warnings) out.push('java: ' + w.replace(/:.*/, '') + (w.includes('range') ? ' outside -16..32' : ' angle not ±22.5/45 (use snap=1)'));
+    // collapse generated segments: "flat: frost_3.up" x13 -> "flat: frost_* (13)"; keeps the reply short
+    const seen = new Map();
+    for (const l of out) { const k = l.replace(/_\d+(\.\w+)?/, '_*').replace(/\.(up|down)$/, '.ends').replace(/\.(north|south|east|west)$/, '.sides'); seen.set(k, (seen.get(k) || 0) + 1); }
+    return [...seen].map(([k, n]) => (n > 1 ? `${k} (${n})` : k));
+  }
+
   // Compact text summary for agents (cheap to read).
   function summary(m) {
     const f = (v) => v.map((n) => +n.toFixed(2)).join(' ');
@@ -549,5 +631,5 @@
     return lines.join('\n');
   }
 
-  return { createModel, run, composite, render, javaModel, bbmodel, summary, autoRamp, toHex, FACES, PAINT_OPS: Object.keys(PAINT) };
+  return { createModel, run, composite, render, javaModel, bbmodel, summary, lint, autoRamp, toHex, FACES, PAINT_OPS: Object.keys(PAINT) };
 });

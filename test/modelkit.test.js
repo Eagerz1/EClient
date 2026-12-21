@@ -84,3 +84,29 @@ test('taper narrows toward the tip and bends; arc follows the circle', () => {
   assert.strictEqual(c.length, 6);
   for (const e of c) { const mid = [(e.from[0] + e.to[0]) / 2, (e.from[1] + e.to[1]) / 2]; const d = Math.hypot(...mid); assert.ok(d > 9 && d < 10.01, 'segment centre near radius'); assert.ok(e.rot && e.rot.axis === 'z'); }
 });
+
+test('highlight passes brighten rims and ridge, darken ao edge', () => {
+  const { m, r } = run('density 1\npalette g #000010 #000020 #000030 #000040 #000050\nel a 0 0 0 5 5 1\nfill a.north g.2\nedgelight a.north g k=2\nao a.north g sides=b w=1\nridge a.south g\nglint a.south #ffffff n=1');
+  assert.deepStrictEqual(r.errors, []);
+  const px = MK.composite(m), u = m.elements[0].uv.north, at = (x, y) => px[((u[1] + y) * m.tex.w + u[0] + x) * 4 + 2];
+  assert.strictEqual(at(1, 0), 0x50); // top rim lit
+  assert.strictEqual(at(2, 4), 0x20); // bottom darkened
+});
+
+test('lint flags invisible, flat and floating parts; arc snap keeps Java angles', () => {
+  const { m } = run('density 2\nel a 0 0 0 4 4 4\nel b 20 20 20 22 22 22\nfill a #808080\narc c 0 0 0 8 0 180 n=6 snap=1\nfill c #fff\nnoise c');
+  const l = MK.lint(m).join('\n');
+  assert.match(l, /invisible: b/);
+  assert.match(l, /flat: a\.sides/);
+  assert.match(l, /floating: b/);
+  assert.ok(!/java:.*c_/.test(l));
+  for (const e of m.elements.filter((x) => x.group === 'c')) assert.ok([-45, -22.5, 0, 22.5, 45].includes(e.rot.angle));
+});
+
+test('scatter makes grouped fragments within the radius', () => {
+  const { m, r } = run('scatter sparks 8 8 8 4 10 size=0.5 seed=3');
+  assert.deepStrictEqual(r.errors, []);
+  const f = m.elements.filter((e) => e.group === 'sparks');
+  assert.strictEqual(f.length, 10);
+  for (const e of f) assert.ok(Math.hypot((e.from[0] + e.to[0]) / 2 - 8, (e.from[1] + e.to[1]) / 2 - 8) <= 4.01);
+});

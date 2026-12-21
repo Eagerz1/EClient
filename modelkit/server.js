@@ -5,6 +5,7 @@
 //
 //   POST /run?agent=NAME   body = script text        -> "ok 12 ops" or "line 4: error..."
 //   GET  /state                                       -> compact text summary of the model
+//   GET  /lint                                        -> quality problems (invisible/flat/floating parts), or "clean"
 //   GET  /sheet.png  /preview.png?yaw=&pitch=  /texture.png
 //   POST /undo?agent=NAME   POST /reset   POST /save?dir=out
 //   GET  /script  GET /export.bbmodel  GET /export.json  GET /events (SSE for the viewer)
@@ -62,6 +63,7 @@ function handler(s) {
           return send(200, fmt(s.run(agent, src || '')));
         }
         case 'GET /state': return send(200, MK.summary(s.model));
+        case 'GET /lint': { const l = MK.lint(s.model); return send(200, l.length ? l.join('\n') : 'clean'); }
         case 'GET /script': return send(200, s.batches.map((b) => `; -- ${b.agent}\n${b.src}`).join('\n'));
         case 'GET /sheet.png': return send(200, X.sheetPNG(s.model, +q.size || 256), 'image/png');
         case 'GET /preview.png': return send(200, X.previewPNG(s.model, { yaw: +(q.yaw ?? 35), pitch: +(q.pitch ?? 25), size: +q.size || 384 }), 'image/png');

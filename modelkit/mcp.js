@@ -29,6 +29,7 @@ const TOOLS = [
   { name: 'modelkit_state', description: 'Compact text summary: elements (bounds, group, rotation, face sizes in texels), ramps, layers.', inputSchema: { type: 'object', properties: {} } },
   { name: 'modelkit_view', description: 'Render the model as an image to check your work. Default: 4-angle contact sheet. Pass yaw/pitch for a single view, texture=true for the texture atlas.',
     inputSchema: { type: 'object', properties: { yaw: { type: 'number' }, pitch: { type: 'number' }, texture: { type: 'boolean' } } } },
+  { name: 'modelkit_lint', description: 'Quality check: lists invisible or flat faces, floating parts and Java export problems, or "clean". Run before saving.', inputSchema: { type: 'object', properties: {} } },
   { name: 'modelkit_undo', description: 'Undo your last run batch.', inputSchema: { type: 'object', properties: { agent: { type: 'string' } } } },
   { name: 'modelkit_save', description: 'Write NAME.bbmodel, NAME.json (Java), NAME.png and a preview to a folder (default out/modelkit).', inputSchema: { type: 'object', properties: { dir: { type: 'string' } } } },
   { name: 'modelkit_guide', description: 'The ModelKit script language and the texture quality rules. Read once per session.', inputSchema: { type: 'object', properties: {} } },
@@ -42,6 +43,7 @@ async function tool(name, a) {
     case 'modelkit_guide': return { content: [{ type: 'text', text: GUIDE }] };
     case 'modelkit_run': return text(await call('POST', '/run?agent=' + who, a.script));
     case 'modelkit_state': return text(await call('GET', '/state'));
+    case 'modelkit_lint': return text(await call('GET', '/lint'));
     case 'modelkit_view': return image(await call('GET', a.texture ? '/texture.png' : a.yaw != null || a.pitch != null ? `/preview.png?yaw=${+a.yaw || 0}&pitch=${+a.pitch || 0}` : '/sheet.png'));
     case 'modelkit_undo': return text(await call('POST', '/undo?agent=' + who));
     case 'modelkit_save': return text(await call('POST', '/save?dir=' + encodeURIComponent(a.dir || 'out/modelkit')));

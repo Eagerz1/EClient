@@ -23,8 +23,9 @@ Units are Minecraft pixels (one block = 16). Java item models must stay within -
 | line | meaning |
 |---|---|
 | `el NAME x1 y1 z1 x2 y2 z2 [g=group] [r=z:22.5] [o=x,y,z]` | Cuboid. `r` = axis:angle, `o` = pivot (default centre). A zero thickness gives a two-sided plane. |
-| `taper NAME x1 y1 z1 x2 y2 z2 [n=4] [end=0.25] [start=1] [bend=0] [axis=y] [bendaxis=x]` | Narrows in `n` steps toward the far end of `axis` (blade points, horns, spikes). `bend` shifts the tip sideways along a curve. Makes `NAME_1..n` in group `NAME`. |
-| `arc NAME cx cy cz radius a0 a1 [n=6] [w=1] [w2=w] [t=0.5]` | Curved chain in the XY plane: angles in degrees (0 = +x, 90 = +y), `w`→`w2` = width from start to end, `t` = depth. Use it for scythes, hooks, crescents and curved guards. Makes `NAME_1..n` in group `NAME`. |
+| `taper NAME x1 y1 z1 x2 y2 z2 [n=4] [end=0.25] [start=1] [bend=0] [axis=y] [bendaxis=x] [scale=width\|both]` | Narrows in `n` steps (width only by default, so blades keep their thickness; `scale=both` for spikes and horns) toward the far end of `axis` (blade points, horns, spikes). `bend` shifts the tip sideways along a curve. Makes `NAME_1..n` in group `NAME`. |
+| `arc NAME cx cy cz radius a0 a1 [n=6] [w=1] [w2=w] [t=0.5]` | Curved chain in the XY plane. Add `snap=1` to round angles to Java's 22.5° steps. angles in degrees (0 = +x, 90 = +y), `w`→`w2` = width from start to end, `t` = depth. Use it for scythes, hooks, crescents and curved guards. Makes `NAME_1..n` in group `NAME`. |
+| `scatter NAME cx cy cz radius count [size=0.5] [seed=1] [spread=xy\|xyz]` | Floating fragments around a point (embers, shards, petals, sparks). Paint them with `fill NAME`. |
 | `copy SRC NEW dx dy dz` | Duplicate. It **shares SRC's texture** (free detail). Add `uv=new` to give it its own texture. |
 | `mirror SRC NEW axis=x c=8` | Mirror across a plane, sharing the texture |
 | `move PAT dx dy dz` · `rot PAT z:45` · `del PAT` · `hide NAME.face` | `PAT` can use `*`, e.g. `blade_*` or a group name |
@@ -48,6 +49,13 @@ or a raw atlas rect `#x,y,w,h`. Coordinates inside ops are face-local (0,0 = top
 | `veins T jade.1 n=4 len=10` · `speckle T c d=0.06` | Cracks/veins in stone, jade and wood; sparse highlights |
 | `gem T ice [x y w h]` | Cabochon gem with a rim, lit body and a 1px specular highlight |
 | `px T u,v u,v … c` · `line T u0 v0 u1 v1 c` · `rect T u v w h c` | Hand-placed pixels (eyes, rivets, glints) |
+**Highlight and shadow passes** (run after `fill`/`steps`/`noise`, before the final `shade`):
+| op | use |
+|---|---|
+| `edgelight T [ramp] k=2 w=1 sides=tl` | Bright rim on the lit edges. Use it on every blade edge, guard and trim. |
+| `ridge T [ramp] k=2 w=1 dir=v` | Bright centre line with darker flanks: the blade bevel |
+| `ao T [ramp] k=1 w=2 sides=b` | Contact shadow toward edges where parts meet (under guards, around gems) |
+| `glint T #fff [armColour] n=2` | Small 4-point sparkles on metal and gems. Use a few, not dozens. |
 For the ramp argument, leave it out and each pixel uses **its own** ramp, so `shade a,b,c` lights gold, wood and jade correctly in one line.
 Every op accepts `a=0.5` (opacity) and `seed=N`. `layer NAME blend=normal|multiply|add|screen a=1` switches the paint layer.
 
@@ -59,7 +67,8 @@ Every op accepts `a=0.5` (opacity) and `seed=N`. `layer NAME blend=normal|multip
 5. **Match density to the subject.** Use `density 4` for hand-held weapons. Don't mix texel sizes within one model.
 6. **Silhouette first.** Use `taper` for points and spikes and `arc` for curves, never a single plain box for a blade. Layer parts at different depths. Use planes for cloth, fins and ribbons. Use 8–12 segments for smooth shapes.
 7. Reuse geometry with `copy` and `mirror`, so the texture is painted once and stays consistent and cheap.
-8. Check `modelkit_view` after each major pass and fix what reads poorly. Don't stop at the first version.
+8. Run `modelkit_lint` (or `GET /lint`) and fix everything it lists.
+9. Check `modelkit_view` after each major pass and fix what reads poorly. Don't stop at the first version.
 
 ## Multi-agent split (up to 5 agents, each with a different `agent=` name)
 1. **blockout**: `name`, `density`, `palette`s, then all `el`/`copy`/`mirror`. It finishes before the others paint.
