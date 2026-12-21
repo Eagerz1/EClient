@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<title>Duet</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Duet</div>
+  <button id="folder" class="ghost" title="Working folder">~</button>
+  <div class="spacer"></div>
+  <button id="skillsBtn" class="ghost">Skills <span id="skillCount" class="count">0</span></button>
+  <button id="linkBtn" class="ghost" title="When on, each reply is sent to the other agent automatically">Auto relay: off</button>
+</header>
+
+<main class="panes">
+  <section class="pane" data-agent="claude">
+    <div class="pane-head">
+      <span class="name">Claude</span><span class="status" data-status></span>
+      <div class="spacer"></div>
+      <button class="ghost small" data-login>Sign in</button>
+      <button class="ghost small" data-new>New chat</button>
+    </div>
+    <div class="log" data-log></div>
+    <form class="composer" data-form>
+      <textarea rows="3" placeholder="Message Claude…" data-input></textarea>
+      <div class="row">
+        <button type="button" class="ghost small" data-handoff>Send last reply to ChatGPT</button>
+        <div class="spacer"></div>
+        <button type="button" class="ghost small hidden" data-stop>Stop</button>
+        <button type="submit" class="primary">Send</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="pane" data-agent="codex">
+    <div class="pane-head">
+      <span class="name">ChatGPT</span><span class="status" data-status></span>
+      <div class="spacer"></div>
+      <button class="ghost small" data-login>Sign in</button>
+      <button class="ghost small" data-new>New chat</button>
+    </div>
+    <div class="log" data-log></div>
+    <form class="composer" data-form>
+      <textarea rows="3" placeholder="Message ChatGPT…" data-input></textarea>
+      <div class="row">
+        <button type="button" class="ghost small" data-handoff>Send last reply to Claude</button>
+        <div class="spacer"></div>
+        <button type="button" class="ghost small hidden" data-stop>Stop</button>
+        <button type="submit" class="primary">Send</button>
+      </div>
+    </form>
+  </section>
+</main>
+
+<dialog id="skillsDlg">
+  <div class="dlg-head"><strong>Skills</strong><span class="muted">Imported from ~/.claude/skills and ~/.codex. Checked skills are sent with every message to both agents.</span></div>
+  <div id="skillList" class="skill-list"></div>
+  <div class="row"><button id="reloadSkills" class="ghost small">Reload</button><div class="spacer"></div><button id="closeSkills" class="primary">Done</button></div>
+</dialog>
+
+<dialog id="handoffDlg">
+  <div class="dlg-head"><strong id="handoffTitle">Hand off</strong></div>
+  <textarea id="handoffWork" rows="10"></textarea>
+  <input id="handoffNote" placeholder="What should they do with it? (optional)">
+  <div class="row"><div class="spacer"></div><button id="cancelHandoff" class="ghost">Cancel</button><button id="doHandoff" class="primary">Send</button></div>
+</dialog>
+
+<script src="renderer.js"></script>
+</body>
+</html>

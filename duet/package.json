@@ -1,0 +1,13 @@
+{
+  "name": "duet",
+  "version": "0.1.0",
+  "description": "Claude and ChatGPT (Codex) side by side, handing work to each other",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}
